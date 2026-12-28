@@ -1,12 +1,15 @@
 """Un documento: sus ficheros en orden de lectura, con secciones, párrafos, oraciones y avisos."""
 import hashlib
+import json
 import re
 import tomllib
 from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .reconocer import NOTA, Reconocedor, cerrar_llave, tapar
+from .reconocer import NOTA, Reconocedor, cerrar_llave, lectura
+from .simbolos import clave as clave_simbolo
+from .simbolos import Pieza, como_clave, piezas
 
 NIVEL = {"chapter": 0, "section": 1, "subsection": 2, "subsubsection": 3}
 TITULO = re.compile(r"\\(chapter|section|subsection|subsubsection)\*?(?:\[[^\]]*\])?(?=\{)")
@@ -37,9 +40,20 @@ class Fichero:
     definiciones: list = field(default_factory=list)
     parrafos: list = field(default_factory=list)     # posiciones de inicio
     oraciones: list = field(default_factory=list)
+    zonas: list = field(default_factory=list)        # (ini, fin, tipo)
+    formulas: list = field(default_factory=list)     # una lista de piezas por fórmula
+    limpio: str = ""
+    origen: list | None = None                       # línea del fuente de cada línea tejida
+    fuera: list = field(default_factory=list)        # (ini, fin, motivo)
 
     def linea(self, pos: int) -> int:
-        return self.tex.count("\n", 0, pos) + 1
+        n = self.tex.count("\n", 0, pos) + 1
+        return self.origen[n - 1] if self.origen else n
+
+    def zona(self, pos: int) -> str:
+        """Dónde está: la zona más interior, o «título» o «texto»."""
+        z = [(b - a, t) for a, b, t in self.zonas if a <= pos < b]
+        return min(z)[1] if z else "título" if self.en_titulo(pos) else "texto"
 
     def tramo(self, inicios: list, pos: int) -> tuple[int, int]:
         i = bisect_right(inicios, pos) - 1
@@ -57,17 +71,29 @@ class Fichero:
         return ini, next((a for a, _, n, _ in self.titulos if a > ini and n <= nivel), len(self.tex))
 
 
-def leer(nombre: str, tex: str, r: Reconocedor) -> Fichero:
+def leer(nombre: str, tex: str, r: Reconocedor, fuera=()) -> Fichero:
+    """fuera: tramos (desde, hasta, motivo) que se declaran sin leer, con citas literales y únicas."""
     try:
-        return _leer(nombre, tex, r)
+        return _leer(nombre, tex, r, fuera)
     except ValueError as e:  # llaves o fórmulas que no cierran
         raise ErrorEntrada(f"{nombre}: {e}") from e
 
 
-def _leer(nombre: str, tex: str, r: Reconocedor) -> Fichero:
+def _leer(nombre: str, tex: str, r: Reconocedor, fuera) -> Fichero:
     f = Fichero(nombre, tex)
-    f.texto, f.tapado = tapar(tex)
-    sin = re.sub(r"(?m)(?<!\\)%.*$", lambda m: NOTA * len(m[0]), tex)
+    for desde, hasta, motivo in fuera:
+        if tex.count(desde) != 1 or tex.count(hasta) != 1 or tex.index(desde) >= tex.index(hasta):
+            raise ValueError(f"no encuentro, una sola vez y en orden, «{desde}» y «{hasta}»")
+        f.fuera.append((tex.index(desde), tex.index(hasta), motivo))
+    # El tramo excluido se cambia por blancos antes de leer; el preámbulo lo tapa el lector.
+    visto = tex
+    for a, b, _ in f.fuera:
+        a += len("\\begin{document}") * tex.startswith("\\begin{document}", a)
+        visto = visto[:a] + re.sub(r"[^\n]", " ", visto[a:b]) + visto[b:]
+    l = lectura(visto)
+    f.texto, f.tapado, f.zonas, f.limpio = l.texto, l.tapado, l.zonas, l.limpio
+    f.formulas = [piezas(l.limpio, a, b) for a, b, t in l.zonas if t == "fórmula"]
+    sin = re.sub(r"(?m)(?<!\\)%.*$", lambda m: NOTA * len(m[0]), visto)
     for m in TITULO.finditer(sin):
         fin = cerrar_llave(sin, m.end())
         f.titulos.append((m.start(), fin, NIVEL[m[1]], sin[m.end() + 1:fin - 1]))
@@ -79,6 +105,10 @@ def _leer(nombre: str, tex: str, r: Reconocedor) -> Fichero:
                         | {x for a, b, _, _ in f.titulos for x in (a, b)})
     f.oraciones = sorted(set(f.parrafos) | {m.end() for m in re.finditer(r"[.?!][\s\x00\x01]+(?=[^\W\d_a-zñáéíóú])", f.texto)})
     f.tokens = r.tokens(f.texto)
+    # Una letra suelta en una figura («n = 500») es el símbolo, no una palabra.
+    sueltas = [k for k in f.tokens if len(k.texto) == 1 and k.clase == "nominal" and f.zona(k.pos) == "figura"]
+    f.tokens = [k for k in f.tokens if k not in sueltas]
+    f.formulas += [[Pieza(k.texto, k.pos, k.pos + 1, True)] for k in sueltas]
     f.sintagmas = r.sintagmas(f.texto, f.tokens)
     return f
 
@@ -106,13 +136,35 @@ class Documento:
     @classmethod
     def abrir(cls, ruta: Path, r: Reconocedor) -> "Documento":
         conf = tomllib.loads(ruta.read_text(encoding="utf-8"))
-        sobra = set(conf) - {"ficheros", "raices", "conclusiones", "regla", "excepcion"}
+        sobra = set(conf) - {"ficheros", "raices", "conclusiones", "regla", "excepcion", "tecido", "fuera"}
         if sobra or not conf.get("ficheros"):
             raise ErrorEntrada(f"{ruta.name}: claves desconocidas {sorted(sobra)}" if sobra else "faltan ficheros")
-        fs = []
+        fs, orixe, d = [], None, ruta.parent
+        if "tecido" in conf:
+            o = d / "tecido" / "orixe.json"
+            orixe = json.loads(o.read_text(encoding="utf-8")) if o.exists() else {"sumas": {}}
+            ahora = {n: hashlib.sha256((d / n).read_bytes()).hexdigest() for n in conf["ficheros"] + conf["tecido"]["depende"]}
+            if ahora != orixe["sumas"]:
+                raise ErrorEntrada(f"el texto ha cambiado desde que se tejió: py -3 -m chejov.tecer {ruta}")
+        fuera: dict = {}
+        for x in conf.get("fuera", []):
+            if set(x) != {"fichero", "desde", "hasta", "motivo"} or not x["motivo"].strip():
+                raise ErrorEntrada(f"«fuera» mal formado: {x}")
+            fuera.setdefault(x["fichero"], []).append((x["desde"], x["hasta"], x["motivo"]))
         for n in conf["ficheros"]:
-            with open(ruta.parent / n, encoding="utf-8", newline="") as g:
-                fs.append(leer("/".join(Path(n).parts[-2:]), g.read().replace("\r\n", "\n"), r))
+            corto = "/".join(Path(n).parts[-2:])
+            tex = (d / "tecido" / corto if orixe else d / n).read_bytes().decode("utf-8").replace("\r\n", "\n")
+            if re.search(r"(?m)^\s*%+\s*begin\.rcode", tex):
+                raise ErrorEntrada(f"{corto} lleva código R sin ejecutar: falta [tecido] en {ruta.name}")
+            fs.append(leer(corto, tex, r, fuera.pop(corto, ())))
+            if orixe:
+                fs[-1].origen = orixe["lineas"][corto]
+        if fuera:
+            raise ErrorEntrada(f"«fuera» habla de ficheros que no están: {sorted(fuera)}")
+        faltan = {m[1] for f in fs for m in re.finditer(r"\\(?:input|include)\{([^{}]*)\}", re.sub(r"(?m)(?<!\\)%.*$", "", f.tex))}
+        faltan -= {re.sub(r"\.tex$", "", f.nombre) for f in fs}
+        if faltan:
+            raise ErrorEntrada(f"el documento incluye ficheros que no están en la lista: {sorted(faltan)}")
         if len({f.nombre for f in fs}) != len(fs):
             raise ErrorEntrada("dos ficheros con el mismo nombre")
         return cls(fs, r, conf)
@@ -125,8 +177,22 @@ class Documento:
 
     def clave(self, termino: str) -> tuple:
         """Lemas de las palabras con contenido de un término escrito por una persona."""
+        if "$" in termino:
+            if not re.fullmatch(r"\$[^$]+\$", termino.strip()):
+                raise ErrorEntrada(f"«{termino}»: un símbolo va solo, entre dólares")
+            try:
+                return clave_simbolo(termino.strip())
+            except ValueError as e:
+                raise ErrorEntrada(str(e)) from e
         return tuple(self.lema(t.texto) for t in self.r.tokens("o " + termino)[1:]
                      if t.clase not in ("enlace", "adverbio"))
+
+    def por_decidir(self):
+        """Todo lo que hay que clasificar, en orden: (clave, fichero, inicio, fin)."""
+        for i, f in enumerate(self.fs):
+            yield from sorted([(self.lema(t.texto), i, t.pos, t.pos + len(t.texto)) for t in f.tokens if t.clase == "nominal"]
+                              + [(como_clave(p), i, p.ini, p.fin) for ps in f.formulas for p in ps if p.simbolo],
+                              key=lambda x: x[2:])
 
     def donde(self, i: int, pos: int) -> str:
         return f"{self.fs[i].nombre}:{self.fs[i].linea(pos)}"

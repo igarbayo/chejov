@@ -1,11 +1,12 @@
 # chejov
 
-Comprueba, en un documento LaTeX en gallego, que cada concepto se presenta antes de usarse y se retoma después (la pistola de Chéjov). Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
+Comprueba, en un documento LaTeX en gallego, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov). Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
 
 ```
 py -3 -m chejov.diccionario                          # una vez: descarga el diccionario, con commit y SHA-256 fijos
+py -3 -m chejov.tecer doc.toml                       # solo con R: deja en tecido/ el texto con sus cifras, tablas y figuras
 py -3 -m chejov.clasificar doc.toml                  # página local para clasificar; guarda en decisiones.json
-py -3 -m chejov.comprobar doc.toml --certificado cert.json
+py -3 -m chejov.comprobar doc.toml --informe informe.html --certificado cert.json
 py -3 -m chejov.verificar doc.toml cert.json         # repasa el certificado sin usar el resto del programa
 py -3 -m chejov.lista cap1.tex cap2.tex --salida local/doc   # lo mismo en tablas, con lo descartado
 py -3 -m chejov.simbolos cap1.tex cap2.tex           # símbolos de las fórmulas (solo lista)
@@ -21,6 +22,15 @@ ficheros = ["cap1/capitulo.tex", "cap2/capitulo.tex"]
 raices = ["cap2/capitulo.tex"]        # opcional: a dónde tiene que llevar todo (fichero o \label de sección)
 conclusiones = ["sec:conclusions"]    # opcional: aquí no se presenta nada nuevo
 
+[tecido]                              # opcional: capítulos con knitr. Hacen falta Rscript y pdftotext
+depende = ["../Scripts/calculos.R"]   # si cambian, pide volver a tejer
+
+[[fuera]]                             # opcional: tramo que no se lee; sale en el informe
+fichero = "cap1/capitulo.tex"
+desde = "cita literal y única"
+hasta = "otra cita literal y única"
+motivo = "portada"
+
 [[regla]]                             # opcional: lo presentado en un sitio se usa en otro
 id = "1-2"
 presentado_en = ["cap1/capitulo.tex"]
@@ -33,4 +43,4 @@ concepto = "bagging"
 motivo = "solo se menciona como antecedente"
 ```
 
-Python 3.12, sin dependencias. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`).
+Python 3.12, sin dependencias de Python. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`).

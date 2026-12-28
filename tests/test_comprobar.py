@@ -10,7 +10,7 @@ from chejov.conceptos import ancla, apariciones, cargar_decisiones, fichas, guar
 from chejov.diccionario import cargar
 from chejov.documento import Documento, ErrorEntrada, leer
 from chejov.reconocer import Reconocedor, tapar
-from chejov.simbolos import simbolos
+from chejov.simbolos import clave, piezas
 from chejov.verificar import repasar
 
 R = Reconocedor(cargar())
@@ -176,9 +176,57 @@ class Entradas(unittest.TestCase):
             abrir("\\label{a}", "\\label{a}")
 
     def test_simbolos(self):
-        s, otras = simbolos("$\\hat\\beta_j$ e \\rinline{x$auc} e $\\mathbf{X}$ % $z$\n\\\\[2pt] a \\[\\log y\\]")
-        self.assertEqual([k for k, _ in s], ["\\hat\\beta", "j", "\\mathbf{X}", "y"])
-        self.assertEqual(dict(otras), {"\\log": 1})
+        def s(t):
+            return [p.clave for p in piezas(t, 0, len(t)) if p.simbolo]
+        self.assertEqual(s("\\hat\\beta_j+\\hat{\\beta}_{j}+\\widehat{ \\beta }"), ["\\hat{\\beta}", "j"] * 2 + ["\\hat{\\beta}"])
+        self.assertEqual(s("\\log\\frac{\\pi(x)}{1-\\pi(x)}"), ["\\pi", "x"] * 2)
+        self.assertEqual(s("\\boldsymbol{\\pi(x)}+\\widehat{\\mathrm{CV}}+\\mathrm{B}+\\operatorname{AUC}"), ["\\pi", "x", "\\mathrm{B}"])
+        self.assertEqual(s("\\raro+x"), ["\\raro", "x"])  # una orden desconocida hay que decidirla
+        self.assertEqual(clave("$n_{\\min}$"), ("$n$", "$_$", "$\\min$"))
+        for malo in ("$=$", "$2$"):
+            with self.assertRaises(ValueError):
+                clave(malo)
+
+    def ver(self, tex, esperado, *c):
+        doc = abrir(tex)
+        self.assertEqual(reglas(doc, decidir(doc, *c)), set(esperado), tex)
+
+    def test_dentro_de_formulas(self):
+        self.ver("Úsase \\[ \\hat n_A = 2 \\]\n\nO tamaño $n_A$ da mostra.\n\nVale $n_{A}$.", [], "$n_A$")
+        self.ver("O tamaño $n_A$.\n\nVale $n$.\n\nE $n$ e $n_{A}$.", [], "$n_A$", "$n$")  # n_A no es un uso de n
+        self.ver("O tamaño $n$.\n\nVale $n_A$.", [("retomar", "$n$"), ("retomar", "$n_A$")], "$n_A$", "$n$")
+        self.ver("Vale $\\operatorname{AUC}(x)$.\n\nChámase \\emph{AUC}.\n\nO AUC.", [("orden", "AUC")], "AUC")
+        self.ver("Chámase \\emph{AUC}.\n\n\\begin{align}y&=\\text{AUC}\\end{align}", [], "AUC")
+
+    def test_dentro_de_tablas_figuras_y_dibujos(self):
+        d = "Chámase \\emph{matriz de confusión}, $n$.\n\n"
+        for t in ("\\begin{tabular}{|*{2}{>{\\bfseries}p{0.1\\textwidth}|}}a & %s \\\\ b & c\\end{tabular}",
+                  "\\begin{table}\\caption[Curto]{Unha %s.}\\end{table}",
+                  "\\begin{tikzpicture}[x=1mm]\\node[left] (a) at (0,1) {%s}; \\draw (0,0) -- (1,1) node[right] {b};\\end{tikzpicture}",
+                  "\\begin{tikzpicture}\\node {a} child {node[x] {%s}};\\end{tikzpicture}",
+                  "\\begin{tabular}{l}\\multicolumn{2}{|c|}{%s}\\end{tabular}"):
+            self.ver(d + t % "matriz de confusión $n$", [], "matriz de confusión", "$n$")
+            self.ver(d + t % "nada", [("retomar", "matriz de confusión"), ("retomar", "$n$")], "matriz de confusión", "$n$")
+            self.ver(t % "matriz de confusión" + "\n\n" + d + "matriz de confusión e $n$",
+                     [("orden", "matriz de confusión")], "matriz de confusión", "$n$")
+        self.ver("\\begin{theorem}[Matriz de confusión]Nada.\\end{theorem}\n\n\\begin{itemize}[bagging]\\item Matriz de confusión e bagging."
+                 "\\end{itemize}\n\nBagging.", [], "matriz de confusión", "bagging")
+        self.ver(d + "\\begin{textofigura}matriz de confusión\\\\ n = 500\\end{textofigura}", [], "matriz de confusión", "$n$")
+        self.ver(d + "\\begin{tabular}{l}matriz de & confusión\\end{tabular} $n$", [("retomar", "matriz de confusión")],
+                 "matriz de confusión", "$n$")  # dos celdas no son una frase
+
+    def test_lo_que_no_se_sabe_leer_para(self):
+        for t in ("\\begin{verbatim}x\\end{verbatim}", "\\verb|x|", "$\\text{a \\emph{bagging} b}$", "\\caption[a {b} c"):
+            with self.assertRaises(ErrorEntrada, msg=t):
+                leer("x", t, R)
+
+    def test_fuera(self):
+        t = "INI bagging. FIN Boosting."
+        self.assertEqual([k.texto for k in leer("x", t, R, [("INI", "FIN", "m")]).tokens], ["FIN", "Boosting"])
+        for x in (("INI", "NON", "m"), ("FIN", "INI", "m")):
+            with self.assertRaises(ErrorEntrada):
+                leer("x", t, R, [x])
+
 
 
 class Verificador(unittest.TestCase):

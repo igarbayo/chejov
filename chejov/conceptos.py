@@ -5,6 +5,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .documento import VERBO_DEF, Documento, ErrorEntrada
+from .simbolos import como_clave, con_indices
 
 TIPOS = ("corriente", "concepto", "conocido")
 
@@ -53,7 +54,11 @@ def ancla(doc: Documento, i: int, pos: int, fin: int) -> dict:
 
 
 def apariciones(doc: Documento, terminos: dict[str, list[str]]) -> dict[str, list[tuple[int, int, int]]]:
-    """concepto -> [(fichero, inicio, fin)], en orden de lectura. Cuentan también las que van dentro de otro."""
+    """concepto -> [(fichero, inicio, fin)], en orden de lectura.
+
+    Una palabra dentro de un término más largo también cuenta. En las fórmulas no: si $n_A$ está en la lista,
+    una n con subíndice A es $n_A$ y no $n$.
+    """
     arbol: dict = {}
     de_clave: dict = {}
     for c, formas in terminos.items():
@@ -80,6 +85,18 @@ def apariciones(doc: Documento, terminos: dict[str, list[str]]) -> dict[str, lis
                         break
                     if None in nodo:
                         r[nodo[None]].add((i, n[a].pos, n[b].pos + len(n[b].texto)))
+        for ps in f.formulas:
+            ks = [como_clave(p) for p in ps]
+            for a in range(len(ps)):
+                nodo, mejor = arbol, None
+                for b in range(a, len(ps)):
+                    nodo = nodo.get(ks[b])
+                    if nodo is None:
+                        break
+                    if None in nodo:
+                        mejor = nodo[None], (i, ps[a].ini, ps[b].fin)
+                if mejor:
+                    r[mejor[0]].add(mejor[1])
     return {c: sorted(v) for c, v in r.items()}
 
 
@@ -91,7 +108,11 @@ def propuesta(doc: Documento, ap: list[tuple[int, int, int]]) -> tuple[int, int,
         if f.en_titulo(a):
             return -1
         o = f.tramo(f.oraciones, a)
-        return (4 * any(u <= a and b <= v for u, v in f.destacado) + 2 * bool(VERBO_DEF.search(f.texto, *o))
+        if f.zona(a) in ("tabla", "figura", "dibujo"):
+            return 0
+        if f.zona(a) == "fórmula":
+            return 1  # un símbolo se explica casi siempre donde sale por primera vez
+        return 1 + (4 * any(u <= a and b <= v for u, v in f.destacado) + 2 * bool(VERBO_DEF.search(f.texto, *o))
                 + any(u <= a < v for u, v in f.definiciones))
     return max(ap, key=lambda x: (puntos(x), tuple(-y for y in x)))
 
@@ -137,8 +158,23 @@ def fichas(doc: Documento) -> list[dict]:
                     textos[k][" ".join(t.texto if t.texto[1:] != t.texto[1:].lower() else t.texto.lower() for t in ts)] += 1
                     for l in set(k):
                         sub[l][k] += 1
+        for ps in f.formulas:
+            for p in ps:
+                if not p.simbolo:
+                    continue
+                k = como_clave(p)
+                usos[k] += 1
+                forma[k][k] += 1
+                o = f.tramo(f.oraciones, p.ini)
+                ejemplos[k].append({"donde": doc.donde(i, p.ini), "texto": " ".join(f.tex[o[0]:o[1]].split()),
+                                    "palabra": f.tex[p.ini:p.fin]})
+                fin = con_indices(f.limpio, p, max(ps[-1].fin, p.fin) + 1)
+                if fin > p.fin:
+                    t = "$" + " ".join(f.tex[p.ini:fin].split()) + "$"
+                    textos[doc.clave(t)][t] += 1
+                    sub[k][doc.clave(t)] += 1
     mejor = lambda c: min(c, key=lambda z: (-c[z], z))
     return [{"palabra": l, "forma": mejor(forma[l]), "usos": usos[l], "ejemplos": ejemplos[l][:12],
              "terminos": [{"texto": mejor(textos[k]), "usos": v} for k, v in
                           sorted(sub[l].items(), key=lambda z: (-z[1], len(z[0]), z[0]))[:9]]}
-            for l in sorted(usos, key=lambda l: (-usos[l], l))]
+            for l in sorted(usos, key=lambda l: (l[0] == "$", -usos[l], l))]

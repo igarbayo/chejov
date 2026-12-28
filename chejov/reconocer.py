@@ -5,9 +5,9 @@ desaparece en silencio: lo que no se ofrece como candidato sale en su propia lis
 """
 import re
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
-PALABRA = re.compile(r"[^\W\d_]\w*(?:-\w+)*|\d+-\d+")
+PALABRA = re.compile(r"[^\W\d_]\w*(?:(?:-|\\_)\w+)*|\d+-\d+")
 # Palabras que enlazan dentro de un sintagma (artículos, preposiciones y sus contracciones).
 ENLACE = set("""de do da dos das dun dunha duns dunhas con co coa cos coas cun cunha cuns cunhas en no
 na nos nas nun nunha nuns nunhas a o as os ao á aos ás por polo pola polos polas para e ou""".split())
@@ -18,10 +18,13 @@ NOTA = "\x01"  # relleno de los comentarios: ni corta el sintagma ni deja una l�
 DETER = set("""o a os as un unha uns unhas do da dos das no na nos nas ao á aos ás co coa cos coas polo
 pola dun dunha nun nunha cun cunha este esta ese esa cada de""".split())
 
-# Entornos y órdenes cuyo contenido no es prosa. Todo lo tapado se cuenta en `tapado`.
-ENTORNOS = "equation align gather tikzpicture tabular tabularx thebibliography verbatim lstlisting".split()
-SIN_PROSA = """label ref eqref pageref cite url input include includegraphics begin end rinline texttt
-setlength vspace hspace addtolength bibliography usepackage documentclass""".split()
+# Todo lo que no se lee está en estas listas y se cuenta en `tapado`; lo demás se lee.
+MATE = "equation align gather multline eqnarray displaymath math".split()
+SIN_PROSA = """label ref eqref autoref pageref cite url input include includegraphics rinline setlength vspace hspace
+addtolength bibliography usepackage documentclass definecolor rowcolor color renewcommand newcommand setcounter
+markboth markright addcontentsline pagestyle thispagestyle fontsize bibitem""".split()
+ILEGIBLE = "verbatim lstlisting minted".split()  # aquí no valen las reglas de LaTeX: se para
+PALABRA_MATE = re.compile(r"\\(text|textrm|textbf|textit|texttt|textsf|mbox|operatorname\*?|mathrm)\s*(?=\{)")
 
 
 def cerrar_llave(t: str, i: int) -> int:
@@ -35,23 +38,45 @@ def cerrar_llave(t: str, i: int) -> int:
     raise ValueError(f"llave sin cerrar en la línea {t.count(chr(10), 0, i) + 1}")
 
 
-OCUPA = {"rinline", "texttt"}  # ocupan el lugar de una cifra o de un nombre: cortan el sintagma
-ORDEN = re.compile(r"\\(%s)\*?(?:\[[^\]]*\])*(?=\{)" % "|".join(x for x in SIN_PROSA if x not in ("begin", "end")))
+OCUPA = {"rinline"}  # ocupa el lugar de una cifra: corta el sintagma
+ORDEN = re.compile(r"\\(%s)\*?(?:\[[^\]]*\])*(?=\{)" % "|".join(SIN_PROSA))
+SEGUNDO = {"setlength", "addtolength", "newcommand", "renewcommand", "setcounter", "markboth"}  # llevan dos argumentos
+TERCERO = {"definecolor", "addcontentsline"}
 
 
 def ordenes(t: str, blanco) -> str:
-    """Tapa las órdenes sin prosa con su argumento, aunque lleve llaves dentro."""
+    """Tapa las órdenes sin prosa con su argumento, aunque lleve llaves dentro. De \\cite se lee la nota."""
     r, i = [], 0
     while m := ORDEN.search(t, i):
         fin = cerrar_llave(t, m.end())
-        r += [t[i:m.start()], re.sub(r"(?s).+", blanco(m.group(1) in OCUPA, "\\" + m.group(1)), t[m.start():fin])]
+        for _ in range(1 * (m[1] in SEGUNDO) + 2 * (m[1] in TERCERO)):
+            if s := re.compile(r"\s*(?:\[[^\]]*\]\s*)*(?=\{)").match(t, fin):
+                fin = cerrar_llave(t, s.end())
+        pone, trozo = blanco(m[1] in OCUPA, "\\" + m[1]), t[m.start():fin]
+        if m[1] == "cite" and "[" in m[0]:
+            a, b = trozo.index("["), m.end() - m.start()
+            corta = re.compile(r"(?s).+")
+            trozo = corta.sub(blanco(True, "\\cite"), trozo[:a + 1]) + trozo[a + 1:b - 1] + \
+                CORTE + " " * (len(trozo) - b)
+        else:
+            trozo = re.sub(r"(?s).+", pone, trozo)
+        r += [t[i:m.start()], trozo]
         i = fin
     return "".join(r) + t[i:]
 
 
-def tapar(tex: str) -> tuple[str, Counter]:
-    """Cambia lo que no es prosa por blancos SIN mover nada: misma longitud y mismas líneas."""
+@dataclass
+class Lectura:
+    texto: str                                   # misma longitud que el original
+    tapado: Counter
+    limpio: str = ""                             # sin comentarios ni órdenes sin prosa; con las fórmulas
+    zonas: list = field(default_factory=list)    # (ini, fin, «fórmula» | «tabla» | «dibujo» | «figura»)
+
+
+def lectura(tex: str) -> Lectura:
+    """Deja a la vista todo el texto y tapa lo que no lo es SIN mover nada: misma longitud y mismas líneas."""
     tapado: Counter = Counter()
+    zonas = []
 
     def blanco(corte: bool, clase: str):
         def f(m):
@@ -61,23 +86,95 @@ def tapar(tex: str) -> tuple[str, Counter]:
         return f
 
     def formula(m):
-        if re.search(r"\n[ \t]*\n", m.group(0)):
+        """Los símbolos los lee simbolos.py; aquí quedan las palabras de \\text, \\mathrm y \\operatorname."""
+        s = m.group(0)
+        if re.search(r"\n[ \t]*\n", s):
             raise ValueError(f"fórmula con una línea en blanco (¿$ sin pareja?) en la línea "
                              f"{t.count(chr(10), 0, m.start()) + 1}")
-        return blanco(True, "fórmula")(m)
+        zonas.append((*m.span(), "fórmula"))
+        r = [CORTE if c != "\n" else c for c in s]
+        for p in PALABRA_MATE.finditer(s):
+            fin = cerrar_llave(s, p.end())
+            dentro = s[p.end() + 1:fin - 1]
+            if "$" in dentro or "\\" in dentro.replace("\\_", ""):
+                if re.search(r"[^\W\d_]{2}", re.sub(r"\\[a-zA-Z]+", "", dentro)):
+                    raise ValueError(f"orden dentro del texto de una fórmula, en la línea "
+                                     f"{t.count(chr(10), 0, m.start()) + 1}")
+            elif len(dentro.strip()) > 1 or p[1] != "mathrm":  # \mathrm{B} es un símbolo, no una palabra
+                r[p.end() + 1:fin - 1] = dentro
+        return "".join(r)
 
     t = re.sub(r"(?m)(?<!\\)%.*$", lambda m: NOTA * len(blanco(False, "comentario")(m)), tex)
+    if m := re.search(r"\\begin\{(%s)\*?\}|\\verb\b" % "|".join(ILEGIBLE), t):
+        raise ValueError(f"no sé leer {m[0]}, en la línea {t.count(chr(10), 0, m.start()) + 1}")
+    if m := re.search(r"\\begin\{document\}", t):
+        t = re.sub(r"(?s).+", blanco(True, "preámbulo"), t[:m.end()]) + t[m.end():]
+    t = re.sub(r"\\begin\{thebibliography\}.*?\\end\{thebibliography\}", blanco(True, "bibliografía"), t, flags=re.S)
     t = ordenes(t, blanco)
-    for e in ENTORNOS:
-        t = re.sub(r"\\begin\{%s\*?\}.*?\\end\{%s\*?\}" % (e, e), blanco(True, "entorno " + e), t, flags=re.S)
-    t = re.sub(r"(?<!\\)\\\[.*?(?<!\\)\\\]", blanco(True, "fórmula"), t, flags=re.S)
-    t = re.sub(r"(?<!\\)\$\$.*?\$\$", blanco(True, "fórmula"), t, flags=re.S)
+    # El título corto de \caption[..] y \section[..] solo sale en los índices: repite el largo.
+    for m in list(re.finditer(r"\\(?:caption|chapter|section|subsection|subsubsection)(?=\[)", t)):
+        n, j = 0, m.end()
+        while True:
+            n += {"[": 1, "]": -1}.get(t[j], 0)
+            j += 1
+            if not n:
+                break
+            if j == len(t) or t[j - 1:j + 1] == "\n\n":
+                raise ValueError(f"corchete sin cerrar en la línea {t.count(chr(10), 0, m.start()) + 1}")
+        t = t[:m.end()] + re.sub(r"(?s).+", blanco(False, "título corto"), t[m.end():j]) + t[j:]
+    limpio = t
+    for e in MATE:
+        t = re.sub(r"\\begin\{%s\*?\}.*?\\end\{%s\*?\}" % (e, e), formula, t, flags=re.S)
+    t = re.sub(r"(?<!\\)\\\[.*?(?<!\\)\\\]", formula, t, flags=re.S)
+    t = re.sub(r"(?<!\\)\\\(.*?(?<!\\)\\\)", formula, t, flags=re.S)
+    t = re.sub(r"(?<!\\)\$\$.*?\$\$", formula, t, flags=re.S)
     t = re.sub(r"(?<!\\)\$(?:\\.|[^$\\])*\$", formula, t, flags=re.S)
     if m := re.search(r"(?<!\\)\$", t):  # un $ suelto descuadraría todo lo que sigue
         raise ValueError(f"$ sin pareja en la línea {t.count(chr(10), 0, m.start()) + 1}")
+
+    def dibujo(m):
+        """De un dibujo se lee el texto de sus nodos; lo demás son coordenadas y estilos."""
+        zonas.append((*m.span(), "dibujo"))
+        s, i = m.group(0), 0
+        r = list(re.sub(r"(?s).+", blanco(True, "órdenes de dibujo"), s))
+        while n := re.compile(r"\bnode\b").search(s, i):
+            i = n.end()
+            while q := re.compile(r"\s*(?:\[|\(|at\b)").match(s, i):
+                c = q[0].strip()
+                i = q.end() if c == "at" else s.index("]" if c == "[" else ")", q.end()) + 1
+            q = re.compile(r"\s*(?=\{)").match(s, i)
+            if q:  # sin llave es un estilo («every node/.style»), no un nodo
+                fin = cerrar_llave(s, q.end())
+                r[q.end():fin] = CORTE + s[q.end() + 1:fin - 1] + CORTE
+                i = fin
+        return "".join(r)
+
+    t = re.sub(r"\\begin\{tikzpicture\}.*?\\end\{tikzpicture\}", dibujo, t, flags=re.S)
+    for e, tipo in (("tabular", "tabla"), ("tabularx", "tabla"), ("longtable", "tabla"), ("textofigura", "figura")):
+        for m in re.finditer(r"\\begin\{%s\*?\}.*?\\end\{%s\*?\}" % (e, e), t, flags=re.S):
+            zonas.append((*m.span(), tipo))
+    # Columnas de las tablas y de \multicolumn: argumentos sin texto, con llaves dentro.
+    for pat, n in ((r"\\begin\{(?:tabular|longtable)\}(?:\[[^\]]*\])?(?=\{)", 1),
+                   (r"\\begin\{(?:tabularx|tabular\*)\}(?=\{)", 2), (r"\\multicolumn(?=\{)", 2),
+                   (r"\\begin\{minipage\}(?:\[[^\]]*\])?(?=\{)", 1), (r"\\textcolor(?=\{)", 1)):
+        while m := re.search(pat, t):
+            fin = m.end()
+            for _ in range(n):
+                fin = cerrar_llave(t, fin)
+            t = t[:m.start()] + re.sub(r"(?s).+", blanco(True, "columnas de tabla"), t[m.start():fin]) + t[fin:]
+    t = re.sub(r"(?<!\\)&", CORTE, t)
+    t = re.sub(r"\\\\(?:\[[^\]\n]*\])?", blanco(True, "salto de línea"), t)
+    # El título de un teorema, \begin{theorem}[Aproximación universal], se lee; las opciones de los flotantes y listas, no.
+    t = re.sub(r"\\begin\{(?!(?:table|figure|itemize|enumerate|center|minipage|tabular|tabularx|longtable|tikzpicture)\*?\})"
+               r"[^{}]*\}(?=\[)", blanco(True, "\\begin y \\end"), t)
     t = re.sub(r"\\(begin|end)\{[^{}]*\}(?:\[[^\]]*\])?", blanco(True, "\\begin y \\end"), t)
     t = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", lambda m: blanco(False, m.group(0).split("[")[0])(m), t)
-    return re.sub(r"[{}~\\]", " ", t), tapado
+    return Lectura(re.sub(r"[{}~]|\\(?!_)", " ", t), tapado, limpio, sorted(zonas))
+
+
+def tapar(tex: str) -> tuple[str, Counter]:
+    l = lectura(tex)
+    return l.texto, l.tapado
 
 
 @dataclass(frozen=True)

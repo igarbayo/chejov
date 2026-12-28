@@ -7,6 +7,7 @@ from pathlib import Path
 from .conceptos import apariciones, cargar_decisiones, presentado, terminos
 from .diccionario import cargar
 from .documento import Documento, ErrorEntrada
+from .informe import informe
 from .reconocer import Reconocedor
 
 BLOQUEA, AVISA = "bloquea", "avisa"
@@ -51,13 +52,11 @@ def analizar(doc: Documento, d: dict) -> dict:
         fallos.append({"regla": regla, "nivel": nivel, "concepto": concepto, "lugares": lugares, "texto": texto})
 
     pal, vistas = d["palabras"], {}
-    for i, f in enumerate(doc.fs):
-        for t in f.tokens:
-            if t.clase == "nominal":
-                vistas.setdefault(doc.lema(t.texto), (i, t.pos))
+    for k, i, a, _ in doc.por_decidir():
+        vistas.setdefault(k, (i, a))
     for l, x in sorted(vistas.items(), key=lambda z: z[1]):
         if l not in pal:
-            fallo("sin-decidir", BLOQUEA, l, [doc.donde(*x)], "palabra sin clasificar")
+            fallo("sin-decidir", BLOQUEA, l, [doc.donde(*x)], "sin clasificar")
     ts = terminos(d)
     en_terminos = {l for fs in ts.values() for t in fs for l in doc.clave(t)}
     for l in sorted(l for l, t in pal.items() if t == "concepto" and l in vistas and l not in en_terminos):
@@ -76,7 +75,8 @@ def analizar(doc: Documento, d: dict) -> dict:
         antes = [y for y in texto[c] if y < x and not avisado(doc, y, x)]
         if antes:
             fallo("orden", BLOQUEA, c, [doc.donde(*y[:2]) for y in antes] + [doc.donde(*x[:2])],
-                  f"se usa {len(antes)} vez/veces antes de presentarse (último lugar de la lista)")
+                  f"se usa {len(antes)} {'vez' if len(antes) == 1 else 'veces'} antes de presentarse (en el último lugar)")
+            fallos[-1]["usos"] = [ap[c].index(y) for y in antes]
         if not any(y > x and not en(y, [parrafo[c]]) for y in texto[c]):
             fallo("retomar", AVISA, c, [doc.donde(*x[:2])], "se presenta y no se retoma en otro párrafo")
 
@@ -135,10 +135,15 @@ def main() -> int:
     a.add_argument("documento", type=Path)
     a.add_argument("--decisiones", type=Path, help="por defecto, decisiones.json junto al documento")
     a.add_argument("--certificado", type=Path)
+    a.add_argument("--informe", type=Path, help="informe en HTML con todo lo que está mal")
+    a.add_argument("--nota", default="", help="aviso que encabeza el informe")
     x = a.parse_args()
     try:
         doc = Documento.abrir(x.documento, Reconocedor(cargar()))
-        r = analizar(doc, cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json")))
+        d = cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json"))
+        r = analizar(doc, d)
+        if x.informe:
+            x.informe.write_text(informe(doc, d, r, x.nota), encoding="utf-8", newline="\n")
     except (ErrorEntrada, OSError, ValueError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
@@ -148,7 +153,7 @@ def main() -> int:
     for f in [f for f in r["fallos"] if f not in sin] + sin[:10]:
         print(f"{f['nivel']:8}{f['regla']:16}{f['concepto']}: {f['texto']}  [{', '.join(f['lugares'][:4])}]")
     if len(sin) > 10:
-        print(f"... y {len(sin) - 10} palabras más sin clasificar")
+        print(f"... y {len(sin) - 10} más sin clasificar")
     n = sum(f["nivel"] == BLOQUEA for f in r["fallos"])
     p = sum(not c["confirmado"] for c in r["conceptos"].values())
     print(f"{len(r['conceptos'])} conceptos ({p} con el lugar de presentación sin confirmar); "

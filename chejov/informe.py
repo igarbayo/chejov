@@ -1,0 +1,124 @@
+"""Informe de la revisión en una página HTML: qué está mal, dónde, por qué y qué se ha leído."""
+import re
+from collections import Counter
+from html import escape as e
+
+REGLAS = {
+    "orden": ("Se usa antes de presentarse", "Preséntalo antes, o remite con \\ref a la sección donde se presenta."),
+    "sin-decidir": ("Sin clasificar", "Clasifícalo en la página de clasificar. Hasta entonces el informe no es completo."),
+    "excepcion-sobra": ("Excepción que ya no hace falta", "Quítala de doc.toml."),
+    "retomar": ("Se presenta y no se retoma", "Úsalo más adelante, o quítalo."),
+    "llegar": ("No lleva a ninguna parte", "Ni se usa en las raíces ni ayuda a presentar algo que se use en ellas."),
+    "nuevo-al-final": ("Nuevo en las conclusiones", "Preséntalo antes."),
+    "no-aparece": ("Está en la lista, pero no en el texto", "Quítalo de la lista o revisa cómo se escribe."),
+}
+CSS = """:root{color-scheme:light dark;--f:light-dark(#fff,#17181a);--t:light-dark(#1b1d20,#e8e9eb);--s:light-dark(#5c636b,#a0a7af);
+--l:light-dark(#d9dce0,#363a3f);--m:light-dark(#ffe58a,#6a5510);--e:light-dark(#b3261e,#ff9d94)}
+body{margin:0 auto;max-width:860px;padding:32px 20px 80px;background:var(--f);color:var(--t);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
+h1{font-size:28px;margin:0 0 8px}h2{font-size:21px;margin:44px 0 4px}h3{font-size:17px;margin:24px 0 4px}p{margin:4px 0 10px}
+.g,small{color:var(--s)}.mal{color:var(--e);font-weight:600}blockquote{margin:6px 0;padding:0 0 0 12px;border-left:2px solid var(--l)}
+blockquote small{display:block}mark{background:var(--m);color:inherit;border-radius:2px}a{color:inherit}
+table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--l);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}summary{cursor:pointer;color:var(--s)}"""
+MAX = 6  # citas a la vista; las demás, plegadas
+
+
+def limpia(s: str) -> str:
+    s = re.sub(r"(?m)(?<!\\)%.*$", "", s)
+    s = re.sub(r"\\(?:label|includegraphics)(?:\[[^\]]*\])?\{[^{}]*\}|\\(?:begin|end)\{[^{}]*\}(?:\[[^\]]*\])?|\\(?:item|centering|hline)\b", "", s)
+    s = re.sub(r"\\(?:emph|textbf|textit|texttt)\{([^{}]*)\}", r"\1", s)
+    s = re.sub(r"\\(?:emph|textbf|textit|texttt)\{$", "", re.sub(r"^\}", "", s))
+    s = re.sub(r"\\caption(?:\[[^\]]*\])?\{", "", s).replace("\\,\\%", " %").replace("\\%", "%")
+    s = re.sub(r"\\(?:eq)?ref\{[^{}]*\}", "(ref.)", s)
+    return re.sub(r"\s+", " ", s.replace("~", " ").replace("{,}", ","))
+
+
+def cita(doc, x) -> str:
+    i, a, b = x
+    f = doc.fs[i]
+    u, v = f.tramo(f.oraciones, a)
+    antes, tras = limpia(f.tex[u:a]), limpia(f.tex[b:max(b, v)])
+    antes = "… " + antes[-220:] if len(antes) > 220 else antes
+    tras = tras[:220] + " …" if len(tras) > 220 else tras
+    z = f.zona(a)
+    return (f"<blockquote>{e(antes)}<mark>{e(f.tex[a:b])}</mark>{e(tras)}"
+            f"<small>{e(doc.donde(i, a))}{'' if z == 'texto' else ', ' + z}</small></blockquote>")
+
+
+def citas(doc, xs) -> str:
+    c = [cita(doc, x) for x in xs]
+    resto = f"<details><summary>Ver {len(c) - MAX} más</summary>{''.join(c[MAX:])}</details>" if len(c) > MAX else ""
+    return "".join(c[:MAX]) + resto
+
+
+def informe(doc, d: dict, r: dict, nota: str = "") -> str:
+    ind = {f.nombre: i for i, f in enumerate(doc.fs)}
+    ap = {c: [(ind[n], a, b) for n, a, b, _ in x["apariciones"]] for c, x in r["conceptos"].items()}
+    fallos = r["fallos"]
+    sin = [f for f in fallos if f["regla"] == "sin-decidir"]
+    bloquean = [f for f in fallos if f["nivel"] == "bloquea"]
+    malos = {f["concepto"] for f in fallos}
+    bien = [c for c in ap if c not in malos]
+    por_confirmar = sum(not x["confirmado"] for x in r["conceptos"].values())
+    o = ["<!doctype html><html lang=es><meta charset=utf-8><meta name=viewport content='width=device-width'>"
+         f"<title>Informe de revisión</title><style>{CSS}</style><h1>Informe de revisión</h1>"]
+    if nota:
+        o.append(f"<p class=mal>{e(nota)}</p>")
+    if sin:
+        o.append(f"<p class=mal>Incompleto: quedan {len(sin)} palabras o símbolos sin clasificar. Lo que falte por clasificar no se ha revisado.</p>")
+    o.append(f"<p>{len(ap)} conceptos revisados: {len(bien)} bien y {len(ap) - len(bien)} con algo que mirar. "
+             f"{len(bloquean) - len(sin)} fallos y {len(fallos) - len(bloquean)} avisos.</p>")
+    if por_confirmar:
+        o.append(f"<p>En {por_confirmar} conceptos el lugar donde se presentan lo propone el programa y nadie lo ha confirmado.</p>")
+    orden = [*REGLAS, *sorted({f["regla"] for f in fallos} - set(REGLAS))]
+    grupos = [(g, [f for f in fallos if f["regla"] == g]) for g in orden]
+    grupos = sorted([g for g in grupos if g[1]], key=lambda g: (g[1][0]["nivel"] != "bloquea", orden.index(g[0])))
+    o.append("<ul>" + "".join(f"<li><a href='#{e(g)}'>{e(REGLAS.get(g, ('Regla ' + g,))[0])}</a>: {len(fs)}"
+                              f"{' (bloquea)' if fs[0]['nivel'] == 'bloquea' else ''}</li>" for g, fs in grupos) + "</ul>")
+    propias = {g["id"]: g for g in doc.conf.get("regla", [])}
+    for g, fs in grupos:
+        titulo, que = REGLAS.get(g, (f"Regla {g}", ""))
+        if g in propias:
+            que = f"Lo que se presenta en {', '.join(propias[g]['presentado_en'])} tiene que usarse en {', '.join(propias[g]['usado_en'])}."
+        o.append(f"<h2 id='{e(g)}'>{e(titulo)} ({len(fs)})</h2><p class=g>{e(que)}</p>")
+        if g == "sin-decidir":
+            o.append("<p>" + ", ".join(f"{e(f['concepto'])} <small>({e(f['lugares'][0])})</small>" for f in fs) + "</p>")
+            continue
+        for f in fs:
+            c = f["concepto"]
+            o.append(f"<h3>{e(c)}</h3>")
+            if c not in ap:
+                o.append(f"<p>{e(f['texto'])}</p>")
+                continue
+            x = ap[c][r["conceptos"][c]["presentado"]]
+            if g == "orden":
+                o.append(f"<p>Se presenta en {e(doc.donde(*x[:2]))}, pero antes sale {len(f['usos'])} "
+                         f"{'vez' if len(f['usos']) == 1 else 'veces'}:</p>" + citas(doc, [ap[c][k] for k in f["usos"]])
+                         + "<p>Aquí se presenta:</p>" + cita(doc, x))
+            else:
+                o.append(cita(doc, x))
+    o.append(f"<h2>Todos los conceptos ({len(ap)})</h2><table><tr><th>Concepto<th>Se presenta<th class=n>Usos<th>Último uso<th>Estado")
+    for c in sorted(ap, key=lambda c: ap[c][r["conceptos"][c]["presentado"]]):
+        x = r["conceptos"][c]
+        q = sorted({f["regla"] for f in fallos if f["concepto"] == c})
+        o.append(f"<tr><td>{e(' = '.join(x['formas']))}<td>{e(doc.donde(*ap[c][x['presentado']][:2]))}"
+                 f"{'' if x['confirmado'] else ' (sin confirmar)'}<td class=n>{len(ap[c])}<td>{e(doc.donde(*ap[c][-1][:2]))}"
+                 f"<td>{e(', '.join(q) or 'bien')}")
+    o.append("</table><h2>Qué se ha leído</h2><table><tr><th>Fichero<th class=n>Palabras<th class=n>Símbolos<th>Dónde")
+    for f in doc.fs:
+        z = Counter(f.zona(t.pos) for t in f.tokens)
+        o.append(f"<tr><td>{e(f.nombre)}<td class=n>{len(f.tokens)}<td class=n>{sum(p.simbolo for ps in f.formulas for p in ps)}"
+                 f"<td>{e(', '.join(f'{k} {v}' for k, v in sorted(z.items(), key=lambda y: (-y[1], y[0]))))}")
+    o.append("</table><h3>Qué no se ha leído</h3><ul>")
+    for f in doc.fs:
+        o += [f"<li>{e(f.nombre)}, líneas {f.linea(a)} a {f.linea(b)}: {e(m)}</li>" for a, b, m in f.fuera]
+    t = sum((f.tapado for f in doc.fs), Counter())
+    no = [(k, t[k]) for k in ("comentario", "preámbulo", "bibliografía", "órdenes de dibujo", "\\rinline") if t[k]]
+    o.append("<li>" + e(", ".join(f"{k} ({v})" for k, v in no)) + "</li><li>Nombres internos de etiquetas, citas y ficheros, que no se ven en el PDF</li></ul>")
+    if doc.conf.get("excepcion"):
+        o.append("<h2>Excepciones admitidas</h2><ul>" + "".join(
+            f"<li>{e(x['concepto'])}, regla {e(x['regla'])}: {e(x['motivo'])}</li>" for x in doc.conf["excepcion"]) + "</ul>")
+    o.append("<h2>Qué no puede saber este informe</h2><ul><li>Si la presentación explica bien el concepto.</li>"
+             "<li>Si un mismo símbolo significa dos cosas en sitios distintos.</li><li>Un sinónimo que no esté en la lista.</li>"
+             "<li>Si un concepto depende de verdad de otro: lo supone cuando comparten párrafo.</li></ul>")
+    return "\n".join(o) + "</html>\n"

@@ -25,7 +25,7 @@ class Sesion:
         self.documento, self.decisiones, self.cerrojo = documento, decisiones, Lock()
         self.doc = Documento.abrir(documento, Reconocedor(cargar()))
         self.fichas = fichas(self.doc)
-        self.rutas = [documento.parent / n for n in self.doc.conf["ficheros"]]
+        self.rutas = [documento.parent / n for n in self.doc.conf["ficheros"] + self.doc.conf.get("tecido", {}).get("depende", [])]
         self.texto = self.sellos()
         cargar_decisiones(decisiones)
 
@@ -94,6 +94,8 @@ def servidor(s: Sesion, puerto: int) -> ThreadingHTTPServer:
             n = self.server.server_address[1]
             if self.headers.get("Host") in (f"127.0.0.1:{n}", f"localhost:{n}"):
                 return True
+            if self.headers.get("Content-Length", "").isdigit() and int(self.headers["Content-Length"]) <= 5_000_000:
+                self.rfile.read(int(self.headers["Content-Length"]))
             self.json(403, {"error": "solo se puede abrir desde este ordenador"})
             return False
 
@@ -118,6 +120,8 @@ def servidor(s: Sesion, puerto: int) -> ThreadingHTTPServer:
             n = self.headers.get("Content-Length", "")
             # Otra web no puede poner esta cabecera sin permiso, y no se da.
             if self.path != "/guardar" or "X-Chejov" not in self.headers or not n.isdigit() or int(n) > 5_000_000:
+                if n.isdigit() and int(n) <= 5_000_000:
+                    self.rfile.read(int(n))  # si no se lee, Windows corta la conexión antes de la respuesta
                 self.close_connection = True
                 return self.json(403, {"error": "petición no admitida"})
             try:

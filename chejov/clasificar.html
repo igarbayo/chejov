@@ -45,20 +45,20 @@ const pendiente=k=>!D.palabras[F[k].palabra];
 function marca(t){const p=F[i].palabra;cambia(()=>{D.palabras[p]=t;i=siguiente(F.length,pendiente,i)});editando=false;pinta()}
 function edita(){editando=true;pinta();const a=$('ts');a.focus();a.setSelectionRange(a.value.length,a.value.length)}
 async function confirma(){const p=F[i].palabra,viejos=deLaPalabra(p),n={};
- for(const l of $('ts').value.split('\n')){const v=l.split('=').map(x=>x.trim()).filter(Boolean);if(v.length)n[v[0]]=v.slice(1)}
+ for(const l of $('ts').value.split('\n')){const v=l.split(/=(?=(?:[^$]*\$[^$]*\$)*[^$]*$)/).map(x=>x.trim()).filter(Boolean);if(v.length)n[v[0]]=v.slice(1)}
  if(!Object.keys(n).length)n[F[i].forma]=[];
  const antes=i;const ok=await cambia(()=>{const c=D.conceptos,pr={};for(const v of viejos){pr[v]=c[v].presentado;delete c[v]}
   for(const t in n){c[t]={sinonimos:n[t]};if(pr[t])c[t].presentado=pr[t]}D.palabras[p]='concepto'});
  if(ok){editando=false;i=siguiente(F.length,pendiente,antes)}else deshacer.pop();
  if(ok)pinta()}
 function frase(a,p,b){return[limpia(a),el('mark',{},p),limpia(b)]}
-function ejemplo(x){const s=limpia(x.texto),r=new RegExp('(?<![\\p{L}\\d-])'+x.palabra.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\d-])','u'),m=r.exec(s);
+function ejemplo(x){const s=limpia(x.texto),r=new RegExp((x.palabra[0]=='\\'?'':'(?<![\\p{L}\\d\\\\-])')+x.palabra.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'(?![\\p{L}\\d-])','u'),m=r.exec(s);
  return el('li',{},...(m?[s.slice(0,m.index),el('mark',{},m[0]),s.slice(m.index+m[0].length)]:[s]),el('small',{},x.donde))}
 const tecla=(t,k,f,on)=>el('button',{onclick:f,'aria-pressed':!!on},t,el('kbd',{},k));
 function palabra(){const x=F[i],t=D.palabras[x.palabra],m=$('m'),cs=deLaPalabra(x.palabra);
  m.append(el('h1',{},x.forma),el('p',{className:'g'},`${x.usos} ${x.usos==1?'uso':'usos'}${t?', marcada como '+TIPO[t]:''}${cs.length?'. Ya está en: '+cs.join(', '):''}`));
  if(editando){const a=el('textarea',{id:'ts',rows:4,'aria-label':'Conceptos con esta palabra',value:cs.length?cs.map(c=>[c,...(D.conceptos[c].sinonimos||[])].join(' = ')).join('\n'):x.forma});
-  m.append(el('p',{},'Un concepto por línea. Los sinónimos, con «=»: random forest = bosque aleatorio'),a,
+  m.append(el('p',{},'Un concepto por línea. Los sinónimos, con «=»: matriz de deseño = $\\mathbf{X}$'),a,
    el('div',{className:'b'},...x.terminos.map(z=>el('button',{onclick(){let l=a.value.split('\n').map(s=>s.trim()).filter(Boolean);if(!cs.length&&l.length==1&&l[0]==x.forma)l=[];const k=l.indexOf(z.texto);k<0?l.push(z.texto):l.splice(k,1);a.value=l.join('\n');a.focus()}},`${z.texto} (${z.usos})`))),
    el('div',{className:'b'},tecla('Guardar','Ctrl + Intro',confirma),tecla('Cancelar','Esc',()=>{editando=false;pinta()})))}
  else m.append(el('div',{className:'b'},tecla('Corriente','1',()=>marca('corriente'),t=='corriente'),tecla('Concepto','2',edita,t=='concepto'),tecla('Ya conocido','3',()=>marca('conocido'),t=='conocido'),tecla('Deshacer','Z',atras)));
