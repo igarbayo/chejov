@@ -40,6 +40,8 @@ class Lenguas(unittest.TestCase):
                            ("es", "Está en el intervalo [1, 2].", "afirmación", "sin fundar"),
                            ("en", "This study shows that bagging is better.", "afirmación", "sin fundar"),
                            ("es", "Este trabajo demuestra que el bagging es mejor.", "afirmación", "sin fundar"),
+                           ("es", "Las bacterias se encuentran en el suelo.", "afirmación", "sin fundar"),
+                           ("es", "El error se puede reducir con más datos.", "afirmación", "sin fundar"),
                            ("es", "Se usa validación cruzada.", "paso", ""), ("en", "We use the bootstrap.", "paso", ""),
                            ("en", "This paper studies bagging.", "del texto", ""), ("es", "¿Es mejor el bagging?", "pregunta", ""),
                            ("en", "Bagging is called an ensemble.", "definición", ""), ("en", "Assume that the sample is random.", "supuesto", "")):

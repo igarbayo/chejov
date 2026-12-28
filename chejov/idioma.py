@@ -119,16 +119,18 @@ ES = Idioma(
                 r"(?:el|la|los|las|un|una|cuántos|cuántas)?", B, r"*[^\W\d_]{3,}"),
     presenta=p(r"\b(?:donde|con|siendo|y|aquí|sean?)", B, r"*$|,\s*$"),
     plural="s", adverbio="mente",
-    define=p(r"\b(?:se llaman?|llamad[oa]s?|llamamos|se denominan?|denominad[oa]s?|se define\w*|definimos|recibe el nombre|se entiende por|se conoce como"
+    define=p(r"\b(?:se llaman?|llamad[oa]s?|llamamos|se denominan?|denominad[oa]s?|se define\w*|definimos|recibe el nombre|dec?i(?:mos|remos) que|se dice que es|se entiende por|se conoce como"
              r"|se escribe|denota\w*)\b|^\W*(?:donde|siendo)\b|^\W*sean?\b"),
     supon=p(r"\b(?:sup[oó]n\w*|supuest\w+|se asume\w*|asumimos|la hipótesis es)\b"),
     indirecta=p(r"\bes si\b"),
-    propio=p(r"\b(?:est[ea] (?:capítulo|sección|apartado|trabajo|memoria|anexo|artículo|documento|informe|estudio)|(?:el|la) (?:capítulo|sección|anexo)"
+    propio=p(r"\b(?:est[ea] (?:capítulo|tema|sección|apartado|trabajo|memoria|anexo|artículo|documento|informe|estudio)|(?:el|la) (?:capítulo|sección|anexo)"
              r"(?: siguiente| anterior|\W+$|\W+\()|a continuación(?! d)|más adelante|vamos a ver)\b"),
     informa=p(r"\b(?:muestr\w+|mostr\w+|demostr\w+|demuestr\w+|sugier\w+|indica\w*|confirm\w+|conclu\w+|encontr\w+|observ\w+"
               r"|comprob\w+|comprueb\w+|revel\w+|conseg\w+|vemos|ve)\s+que\b"),
-    paso=p(r"\bse (?!(?:observ|ve\b|ven\b|aprecia|reduc|estabiliz|mantien|debe|correspond|comprueb|demuestr|sabe|anula|cumple|pierd|conviert|parece|comport"
-           r"|relacion|basa|produc|alcanz|sit[uú]|concentr))\w+|^\W*(?:usamos|utilizamos|ajustamos|elegimos|calculamos|comparamos|dividimos|medimos|repetimos)\b"),
+    # Solo verbos de lo que hace quien escribe: «se encuentra», «se caracteriza» o «se puede ver» dicen cómo es algo.
+    paso=p(r"\bse (?:h[ae]n? |va a |van a )?(?:us|utiliz|emple|ajust|eleg|elig|escog|calcul|compar|divid|mid|med|repit|repet|entren|estim|aplic|constru|obtuv|obtendr"
+           r"|estudi|analiz|present|muestr|mostr|describ|explic|consider|toma|tomó|recog|recopil|selecc|gener|simul|implement|evalú|evalu|inclu|elimin|realiz|hace una|hizo)\w*"
+           r"|^\W*(?:usamos|utilizamos|ajustamos|elegimos|calculamos|comparamos|dividimos|medimos|repetimos)\b"),
     resulta=p(r"(?!)"),
     cuanto=p(r"\d+(?:(?:\{,\}|[.,])\d+)|\d\W{0,6}%|\d\s*veces|\b(?:mitad|tercio|cuarto|doble|triple|mayoría)\b"),
     tipos=(
