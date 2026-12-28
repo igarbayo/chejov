@@ -46,7 +46,7 @@ class Nucleo(unittest.TestCase):
                     largo = max((len(fs[j]) for j in js), default=0)
                     r += [f"{k}:{j}" for j in js if not formula or len(fs[j]) == largo]
                 quiero.append(" ".join(["a", *r]))
-        self.assertEqual(correr(LEAN, datos, "--buscar")[:len(quiero)], quiero)
+        self.assertEqual(correr(LEAN, datos, "--buscar"), quiero)
 
     def test_buscar_documento(self):
         doc = abrir("O erro do bagging e o bagging. Vale $n_A+n$ e $2n$.\n\nO erro.")

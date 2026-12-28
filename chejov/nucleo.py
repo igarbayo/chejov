@@ -41,7 +41,7 @@ def correr(lean: str, datos: str, *opciones: str) -> list[str]:
         s = subprocess.run([lean, "--run", str(FUENTE), str(p), *opciones], capture_output=True, text=True, encoding="utf-8")
     if s.returncode:
         raise ErrorEntrada(f"el núcleo de Lean ha fallado: {s.stdout[-500:]}{s.stderr[-500:]}")
-    return s.stdout.splitlines()
+    return [l for l in s.stdout.splitlines() if not l.startswith("'")]  # sin la lista de axiomas
 
 
 def ejecutar(lean: str, datos: str) -> list[tuple[int, int, int]]:
@@ -61,7 +61,7 @@ def buscar(lean: str, doc: Documento, ts: dict[str, list[str]]) -> dict[str, set
         for ps in f.formulas:
             formulas.setdefault(tuple(como_clave(p) for p in ps), []).append([(i, p.ini, p.fin) for p in ps])
     datos = [f"f {pon(k)}" for _, k in formas] + [f"t {pon(s)}" for s in texto] + [f"m {pon(s)}" for s in formulas]
-    sale = [l for l in correr(lean, "\n".join(datos) + "\n", "--buscar") if l[:1] == "a" and l[1:2] in ("", " ")]
+    sale = correr(lean, "\n".join(datos) + "\n", "--buscar")
     r: dict = {c: set() for c in ts}
     for l, sitios in zip(sale, [*texto.values(), *formulas.values()], strict=True):
         for x in l.split()[1:]:
