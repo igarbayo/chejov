@@ -14,6 +14,7 @@ na nos nas nun nunha nuns nunhas a o as os ao á aos ás por polo pola polos pol
 # Muy frecuentes que el diccionario da también como nombre («que», «non», «son»...).
 FUNCION = set("non son só xa pero é ser está están moi máis menos".split())
 CORTE = "\x00"  # frontera que ningún sintagma cruza
+NOTA = "\x01"  # relleno de los comentarios: ni corta el sintagma ni deja una línea en blanco
 DETER = set("""o a os as un unha uns unhas do da dos das no na nos nas ao á aos ás co coa cos coas polo
 pola dun dunha nun nunha cun cunha este esta ese esa cada de""".split())
 
@@ -59,13 +60,21 @@ def tapar(tex: str) -> tuple[str, Counter]:
             return CORTE + s[1:] if corte and s and s[0] != "\n" else s
         return f
 
-    t = re.sub(r"(?m)(?<!\\)%.*$", blanco(False, "comentario"), tex)
+    def formula(m):
+        if re.search(r"\n[ \t]*\n", m.group(0)):
+            raise ValueError(f"fórmula con una línea en blanco (¿$ sin pareja?) en la línea "
+                             f"{t.count(chr(10), 0, m.start()) + 1}")
+        return blanco(True, "fórmula")(m)
+
+    t = re.sub(r"(?m)(?<!\\)%.*$", lambda m: NOTA * len(blanco(False, "comentario")(m)), tex)
     t = ordenes(t, blanco)
     for e in ENTORNOS:
         t = re.sub(r"\\begin\{%s\*?\}.*?\\end\{%s\*?\}" % (e, e), blanco(True, "entorno " + e), t, flags=re.S)
-    t = re.sub(r"\\\[.*?\\\]", blanco(True, "fórmula"), t, flags=re.S)
+    t = re.sub(r"(?<!\\)\\\[.*?(?<!\\)\\\]", blanco(True, "fórmula"), t, flags=re.S)
     t = re.sub(r"(?<!\\)\$\$.*?\$\$", blanco(True, "fórmula"), t, flags=re.S)
-    t = re.sub(r"(?<!\\)\$[^$]*\$", blanco(True, "fórmula"), t)
+    t = re.sub(r"(?<!\\)\$(?:\\.|[^$\\])*\$", formula, t, flags=re.S)
+    if m := re.search(r"(?<!\\)\$", t):  # un $ suelto descuadraría todo lo que sigue
+        raise ValueError(f"$ sin pareja en la línea {t.count(chr(10), 0, m.start()) + 1}")
     t = re.sub(r"\\(begin|end)\{[^{}]*\}(?:\[[^\]]*\])?", blanco(True, "\\begin y \\end"), t)
     t = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", lambda m: blanco(False, m.group(0).split("[")[0])(m), t)
     return re.sub(r"[{}~\\]", " ", t), tapado
@@ -106,7 +115,7 @@ class Reconocedor:
     def tokens(self, texto: str) -> list[Token]:
         r, previa, fin = [], "", 0
         for m in PALABRA.finditer(texto):
-            hueco = texto[fin:m.start()].strip()
+            hueco = texto[fin:m.start()].replace(NOTA, " ").strip()
             if hueco:  # tras una cifra va un nombre («10 pregues»)
                 previa = "un" if hueco[-1].isdigit() else ""
             r.append(Token(m.group(0), m.start(), self.clase(m.group(0), previa)))
@@ -142,7 +151,7 @@ class Reconocedor:
         fin = 0
         for t in toks:
             hueco = texto[fin:t.pos]
-            if re.search(r"[^\s]", hueco) or hueco.count("\n") > 1:
+            if re.search(r"[^\s\x01]|\n[ \t]*\n", hueco):
                 cerrar()
             if t.clase == "nominal" or (act and t.clase in ("enlace", "adverbio")):
                 act.append(t)

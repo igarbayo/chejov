@@ -1,13 +1,36 @@
 # chejov
 
-Comprueba, en un documento LaTeX, que cada concepto se presenta antes de usarse y se retoma después (la pistola de Chéjov). Sin IA al ejecutarse: mismo texto y misma lista, mismo resultado.
-
-Está hecho el reconocedor. La lista de decisiones y la comprobación están especificadas en `SPEC.md`, sin programar.
+Comprueba, en un documento LaTeX en gallego, que cada concepto se presenta antes de usarse y se retoma después (la pistola de Chéjov). Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
 
 ```
-py -3 -m chejov.diccionario                                  # una vez: descarga el diccionario, con commit y SHA-256 fijos
-py -3 -m chejov.lista capitulo1.tex capitulo2.tex --salida local/doc
+py -3 -m chejov.diccionario                          # una vez: descarga el diccionario, con commit y SHA-256 fijos
+py -3 -m chejov.clasificar doc.toml                  # página local para clasificar; guarda en decisiones.json
+py -3 -m chejov.comprobar doc.toml --certificado cert.json
+py -3 -m chejov.verificar doc.toml cert.json         # repasa el certificado sin usar el resto del programa
+py -3 -m chejov.lista cap1.tex cap2.tex --salida local/doc   # lo mismo en tablas, con lo descartado
+py -3 -m chejov.simbolos cap1.tex cap2.tex           # símbolos de las fórmulas (solo lista)
 py -3 -m unittest discover -s tests -t .
 ```
 
-Los ficheros se pasan en orden de lectura. Python 3.12, sin dependencias. El diccionario gallego es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`).
+`comprobar` sale con 0 si va bien, 1 si hay fallos que bloquean y 2 si algo no se puede leer.
+
+`doc.toml`, con las rutas relativas a él y en orden de lectura:
+
+```toml
+ficheros = ["cap1/capitulo.tex", "cap2/capitulo.tex"]
+raices = ["cap2/capitulo.tex"]        # opcional: a dónde tiene que llevar todo (fichero o \label de sección)
+conclusiones = ["sec:conclusions"]    # opcional: aquí no se presenta nada nuevo
+
+[[regla]]                             # opcional: lo presentado en un sitio se usa en otro
+id = "1-2"
+presentado_en = ["cap1/capitulo.tex"]
+usado_en = ["cap2/capitulo.tex"]
+nivel = "avisa"                       # o "bloquea"
+
+[[excepcion]]                         # si deja de hacer falta, bloquea
+regla = "retomar"
+concepto = "bagging"
+motivo = "solo se menciona como antecedente"
+```
+
+Python 3.12, sin dependencias. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`).

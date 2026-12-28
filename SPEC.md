@@ -1,6 +1,6 @@
 # Spec: chejov
 
-- **Estado:** reconocedor hecho (28-12-2026); el resto, por hacer.
+- **Estado:** programado (28-12-2026). Falta que Nacho clasifique las palabras; hasta entonces no hay resultado sobre la memoria.
 - **Decisiones de Nacho:** repo aparte del TFG, sin IA, y la lista de conceptos se clasifica a mano una vez.
 
 ## 1. Reconocer (hecho)
@@ -13,21 +13,41 @@
 
 **Se garantiza** (con pruebas): ninguna posición se mueve; toda palabra leída tiene una clase; toda nominal está en un sintagma; lo no ofrecido sale en `descartado.tsv`.
 
+Un `$` sin pareja, una llave sin cerrar o una fórmula con una línea en blanco paran la lectura.
+
 **No se garantiza:** que el diccionario acierte (un nombre que solo conste como verbo, sin determinante en todo el texto, va a `descartado.tsv`), ni que se lean bien macros que no están en la lista de `reconocer.py`.
 
-## 2. Decidir (por hacer)
+## 2. Decidir
 
-Una decisión por palabra, guardada en un fichero versionado: `corriente`, `concepto` (con sus sintagmas y sinónimos) o `conocido` (el lector ya lo sabe). Una palabra sin decidir es un error, con fichero y línea.
+Lo hace una persona, una vez, en la página de `clasificar`. Todo va a `decisiones.json`:
 
-## 3. Comprobar (por hacer)
+- Cada palabra es `corriente`, `concepto` o `conocido` (el lector ya lo sabe). Una palabra sin decidir bloquea.
+- Cada concepto tiene sus sinónimos y el lugar donde se presenta. El programa propone uno (destacado, verbo de definición, entorno de definición o, si no hay nada, la primera aparición) y la persona lo confirma. Lo no confirmado se cuenta en el resumen.
+- El lugar se guarda como cita literal única. Si el texto de alrededor cambia, el programa se para y pide señalarlo otra vez.
 
-- Nada se usa antes de presentarse, salvo aviso explícito. Bloquea.
-- Todo lo presentado se retoma después. Avisa.
-- Todo lo presentado llega, paso a paso, a un resultado o conclusión. Avisa.
-- Reglas propias, como «lo del cap. 3 se usa en el cap. 4».
+La página solo escucha en `127.0.0.1`, rechaza otros orígenes y no guarda si el texto o las decisiones han cambiado por otro lado.
 
-Las excepciones llevan motivo; si sobran, fallan. Un segundo programa independiente repasa el resultado. Por decidir: cómo se señala dónde se presenta cada concepto. La propuesta es la primera aparición, corregible en la lista.
+## 3. Comprobar
 
-## 4. Símbolos (por hacer)
+| Regla | Nivel | Qué mira |
+|---|---|---|
+| `sin-decidir` | bloquea | palabra sin clasificar |
+| `orden` | bloquea | se usa antes de presentarse, salvo que la oración remita con `\ref` a la sección donde se presenta |
+| `retomar` | avisa | no reaparece en otro párrafo |
+| `llegar` | avisa | no se usa en una raíz, ni en el párrafo que presenta algo que sí llega |
+| `nuevo-al-final` | avisa | se presenta en las conclusiones |
+| propias | a elegir | lo presentado en un sitio se usa en otro |
+| `no-aparece` | avisa | concepto de la lista que no está en el texto |
+| `excepcion-sobra` | bloquea | excepción que ya no hace falta |
 
-Las fórmulas se tapan y se cuentan, pero no se analizan todavía.
+Los títulos no cuentan como uso. Lo que va en fórmulas, tablas y código tampoco: el verificador dice cuántas veces pasa.
+
+**Límites.** Que dos conceptos compartan párrafo no prueba que uno dependa del otro: `llegar` es una aproximación. Un sinónimo que nadie apunta no se detecta. Que la presentación explique bien el concepto lo juzga la persona.
+
+## 4. Verificar
+
+`verificar` no comparte código con el resto. Repasa huellas, posiciones, apariciones que falten de las formas citadas y los veredictos de `orden` y `retomar`. No repasa `llegar`, las reglas propias ni `sin-decidir`.
+
+## 5. Símbolos
+
+`simbolos` los lista con sus usos y su primera aparición. Los criterios no los usan todavía.
