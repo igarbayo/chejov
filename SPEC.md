@@ -74,4 +74,4 @@ La 1 y la 2 bloquean; la 3 y la 4 avisan.
 
 **Resultado.** Es un análisis estático: la 2 es la asignación definitiva de los compiladores y la 4, la alcanzabilidad de un recolector de basura. Dados $D$, $\delta$, $C$ e $\iota$, el resultado es único y se calcula siempre en tiempo finito. Es correcto respecto a esos datos: si $\delta$ o $\iota$ están mal, el resultado también.
 
-**Qué no es.** No es una demostración: que el programa cumpla estas definiciones está probado con ejemplos, mutaciones y un verificador independiente (propiedades 2 y 3), no demostrado en Lean. Tampoco dice nada del significado de las frases.
+**Qué no es.** No es una demostración: que el programa cumpla estas definiciones está probado con ejemplos, mutaciones y un verificador independiente (propiedades 2 y 3), no demostrado. Lo que sí está demostrado en Lean, en `nucleo/`, es la comprobación de las propiedades 2, 3 y 4 a partir de los datos ya extraídos. Tampoco dice nada del significado de las frases.

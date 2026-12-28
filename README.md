@@ -44,3 +44,7 @@ motivo = "solo se menciona como antecedente"
 ```
 
 Python 3.12, sin dependencias de Python. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`).
+
+## Núcleo en Lean
+
+`nucleo/Chejov.lean` define las propiedades de orden, seguimiento y alcance, las comprueba y demuestra que la comprobación es exacta (sin `sorry`). `py -3 -m chejov.nucleo doc.toml --lean ruta/a/lean` mira que los veredictos del programa coincidan. Quedan fuera de la demostración la lectura del texto, la traducción de los datos y la lista de conceptos. Probado con Lean 4.37.1.
