@@ -1,0 +1,32 @@
+name: probas
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  probas:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      PYTHONUTF8: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Dicionario (commit e sumas fixos)
+        run: python -m chejov.diccionario
+      - name: Lean 4.37.1 (suma fixa)
+        run: |
+          curl -sSfL -o /tmp/lean.tar.zst https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst
+          echo "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  /tmp/lean.tar.zst" | sha256sum -c
+          tar --zstd -xf /tmp/lean.tar.zst -C /tmp
+          echo "LEAN=/tmp/lean-4.37.1-linux/bin/lean" >> "$GITHUB_ENV"
+      - name: Demostracións, sen sorry nin axiomas propios
+        run: |
+          "$LEAN" nucleo/Chejov.lean | tee /tmp/axiomas
+          ! grep -vE "depends on axioms: \[(propext|Quot.sound|Classical.choice|, )+\]$|does not depend on any axioms" /tmp/axiomas
+      - name: Probas
+        run: python -m unittest discover -s tests -t .
