@@ -25,6 +25,11 @@ ENTORNO = re.compile(r"\\begin\{(figure|table|equation|align|gather|multline|eqn
                      r".*?\\end\{\1\*?\}", re.S)
 NOMBRE = {"figure": "figura", "table": "tabla", "theorem": "teorema", "lemma": "lema", "proposition": "proposición",
           "corollary": "corolario", "definition": "definición", "proof": "demostración"}
+# En un PDF el pie es texto corrido: «Figura 4.4: Clasificación dunha nube de puntos».
+PIE = re.compile(r"^(?:figura|figure|fig\.|t[áa]boa|tabla|table|cadro|cuadro)\s\d[\d.]*\s?[:.]", re.I)
+ES_DECIR = re.compile(r"(?:é|es)\s+(?:dicir|decir)\b", re.I)
+PLAN = re.compile(r"^\w+[aei]ra(?:n)?se$|^se \w+[aei]rán?$")  # «analizaranse»: lo que se va a hacer
+RELATIVO = re.compile(r"\b(?:que|cal|cales|cual|cuales|cux[oa]s?|cuy[oa]s?|which|whose)\b", re.I)
 CORTA = re.compile(r"\\(?:item|begin|end|caption)\b")
 CIFRA = re.compile(r"(?<![\w.,\\])\d+(?:(?:\{,\}|\\,|[.,])\d+)*(?![\w])")
 
@@ -60,7 +65,7 @@ def verbos(doc: Documento, f, a: int, b: int) -> list:
     """Palabras que pueden ser un verbo en forma personal."""
     r, previa = [], ""
     for t in f.tokens:
-        if a <= t.pos < b and f.zona(t.pos) == "texto":
+        if a <= t.pos < b and f.zona(t.pos) == "texto" and not ES_DECIR.match(f.texto, t.pos):
             w = t.texto.lower()
             es = [e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and e[2] in "ISM"]
             if t.clase == "verbo" and (es or w not in doc.r.d) or t.clase == "cerrada" and es and w not in ("para", "como", "entre", "sobre", "baixo", "bajo") \
@@ -68,6 +73,22 @@ def verbos(doc: Documento, f, a: int, b: int) -> list:
                 r.append((t.clase == "nominal", len(r), w))
             previa = w
     return [w for *_, w in sorted(r)]  # antes los que solo pueden ser verbo
+
+
+def principal(doc: Documento, f, a: int, b: int, vs: list) -> bool:
+    """Tiene un verbo propio. «Zona na que a distancia é menor» solo lo tiene en la relativa: es un trozo, no dice nada."""
+    m = RELATIVO.search(f.texto, a, b)
+    return len(vs) > 1 or bool(vs) and (not m or bool(verbos(doc, f, a, m.start())) or not re.search(r"\w", f.texto[a:m.start()]))
+
+
+def nosotros(doc: Documento, w: str) -> bool:
+    """«calculamos»: lo hace el autor. Los verbos que no pueden ser otra cosa que primera persona del plural."""
+    es = {e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and len(e) > 5 and e[2] in "ISM"}
+    return bool(es) and all(e[4:6] == "1P" for e in es)
+
+
+def nombre(doc: Documento, w: str) -> bool:
+    return any(e[0] in "NA" or e[:3] == "VMN" for _, e in doc.r.d.get(w, ()))
 
 
 def oraciones(doc: Documento, fundadas=()) -> list[Oracion]:
@@ -121,16 +142,21 @@ def leer(doc, i, a, b, env, clases_etiqueta, cifras) -> Oracion:
         o.clase = "nota"
     elif texto.endswith("?") or l.indirecta.search(texto):
         o.clase = "pregunta"
-    elif not vs:
+    elif not vs or PIE.match(texto):
         o.clase = "sin verbo"
     elif "definition" in dentro or l.define.search(texto):
         o.clase = "definición"
     elif l.supon.search(texto):
         o.clase = "supuesto"
-    elif l.propio.search(texto):
+    elif l.propio.search(texto) and not l.informa.search(texto):
         o.clase = "del texto"
-    elif not pie and (l.paso.search(vs[0]) or l.paso.search(texto)) and not l.resulta.match(vs[0]) and not {"comparación", "valoración"} & set(o.tipos):
+    elif not l.informa.search(texto) and (
+            PLAN.match(vs[0]) or nosotros(doc, vs[0]) and all(nosotros(doc, v) or nombre(doc, v) for v in vs)):
         o.clase = "paso"
+    elif not pie and not l.informa.search(texto) and (l.paso.search(vs[0]) or l.paso.search(texto)) and not l.resulta.match(vs[0]) and not {"comparación", "valoración"} & set(o.tipos):
+        o.clase = "paso"
+    elif not principal(doc, f, a, b, vs):
+        o.clase = "sin verbo"
 
     # Pruebas.
     for m in re.finditer(r"\\cite(?:\[[^\]]*\])?\{[^{}]*\}", crudo):
