@@ -41,7 +41,8 @@ class Automatico(unittest.TestCase):
     def test_simbolos(self):
         for t, k in (("O número $m$ de árbores.", "$m$"), ("Sexa $x$ un vector.", "$x$"), ("A mostra (de test) $T$.", "$T$"),
                      ("Vale $q=2$.", "$q$"), ("Con $z\\in\\mathbb{R}$.", "$z$"),
-                     ("Vale $2+J$, con $J$ a suma dos pesos.", "$J$"), ("Vale $2+c$, onde $c$ é o tamaño.", "$c$")):
+                     ("Vale $2+J$, con $J$ a suma dos pesos.", "$J$"), ("Vale $2+c$, onde $c$ é o tamaño.", "$c$"),
+                     ("Xéranse $B$ mostras.", "$B$")):
             self.assertEqual(grados(t).get(k), "A", t)
         self.assertEqual(grados("Vale $2+w$.")["$w$"], "B")
         self.assertNotIn("$\\mathbb{R}$", grados("Con $z\\in\\mathbb{R}$."))

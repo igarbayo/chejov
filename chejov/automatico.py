@@ -131,6 +131,10 @@ def acto_simbolo(doc: Documento, i: int, ps: list, k: int) -> str:
     if k == 0 and PRESENTA.search(antes) and (m := APOSICION.match(f.texto[fin:f.tramo(f.oraciones, p.ini)[1]])) \
             and all(q.clave in ("_", "^", "(", ")", ",", "'") or q.simbolo or q.clave.isdigit() for q in ps):
         return "«" + " ".join(m[0].replace("\x01", " ").split()) + " …»"
+    if len(ps) == 1:  # «xéranse $B$ mostras»: cuántas hay
+        sig = next((t for t in f.tokens if t.pos >= fin), None)
+        if sig and sig.clase == "nominal" and sig.texto.lower().endswith("s") and not f.texto[fin:sig.pos].strip(" \n~\x01") and nombre(doc, [sig]):
+            return f"«… {sig.texto}»"
     if k == 0:
         # «o número $m$», «mostra $A$»: el nombre va pegado delante.
         s = next((s for s in f.sintagmas if s[0].pos >= u and s[-1].pos + len(s[-1].texto) == len(f.texto[:u]) + len(antes)), None)

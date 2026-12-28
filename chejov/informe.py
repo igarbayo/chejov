@@ -3,18 +3,8 @@ import re
 from collections import Counter
 from html import escape as e
 
-REGLAS = {
-    "orden": ("Se usa antes de presentarse", "Preséntalo antes, o remite con \\ref a la sección donde se presenta."),
-    "sin-decidir": ("Sin clasificar", "Clasifícalo en la página de clasificar. Hasta entonces el informe no es completo."),
-    "excepcion-sobra": ("Excepción que ya no hace falta", "Quítala de doc.toml."),
-    "sin-presentar": ("Se usa y no se presenta", "Dilo con una frase la primera vez, o márcalo como ya conocido. De más propio de este texto a menos."),
-    "sin-fundar": ("Afirmaciones sin nada detrás", "Cita una fuente, señala la tabla o figura que lo muestra, o quítala. Si no le hace falta apoyo, dilo en doc.toml con [[fundada]]."),
-    "apoyo-flojo": ("Afirmaciones con apoyo flojo", "Hay una razón o una cita cerca, pero la frase no señala su prueba. Mira si queda claro de dónde sale."),
-    "retomar": ("Se presenta y no se retoma", "Úsalo más adelante, o quítalo."),
-    "llegar": ("No lleva a ninguna parte", "Ni se usa en las raíces ni ayuda a presentar algo que se use en ellas."),
-    "nuevo-al-final": ("Nuevo en las conclusiones", "Preséntalo antes."),
-    "no-aparece": ("Está en la lista, pero no en el texto", "Quítalo de la lista o revisa cómo se escribe."),
-}
+from .mensajes import REGLAS, codigo
+
 CSS = """:root{color-scheme:light dark;--f:light-dark(#fff,#17181a);--t:light-dark(#1b1d20,#e8e9eb);--s:light-dark(#5c636b,#a0a7af);
 --l:light-dark(#d9dce0,#363a3f);--m:light-dark(#ffe58a,#6a5510);--e:light-dark(#b3261e,#ff9d94)}
 body{margin:0 auto;max-width:860px;padding:32px 20px 80px;background:var(--f);color:var(--t);font:16px/1.55 system-ui,sans-serif;overflow-wrap:anywhere}
@@ -22,7 +12,8 @@ h1{font-size:28px;margin:0 0 8px}h2{font-size:21px;margin:44px 0 4px}h3{font-siz
 .g,small{color:var(--s)}.mal{color:var(--e);font-weight:600}blockquote{margin:6px 0;padding:0 0 0 12px;border-left:2px solid var(--l)}
 blockquote small{display:block}mark{background:var(--m);color:inherit;border-radius:2px}a{color:inherit}
 table{border-collapse:collapse;width:100%;font-size:14px}th,td{text-align:left;padding:5px 10px 5px 0;border-bottom:1px solid var(--l);vertical-align:top}
-td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}summary{cursor:pointer;color:var(--s)}"""
+svg{color:var(--s)}svg .u{stroke:currentColor;stroke-width:1.5}svg .r{stroke:var(--l)}svg circle{fill:var(--e)}summary.c{color:inherit}td p{color:var(--s);margin:2px 0}
+th{white-space:nowrap}td.n,th.n{text-align:right;font-variant-numeric:tabular-nums}summary{cursor:pointer;color:var(--s)}"""
 MAX = 6  # citas a la vista; las demás, plegadas
 
 
@@ -52,6 +43,36 @@ def citas(doc, xs) -> str:
     c = [cita(doc, x) for x in xs]
     resto = f"<details><summary>Ver {len(c) - MAX} más</summary>{''.join(c[MAX:])}</details>" if len(c) > MAX else ""
     return "".join(c[:MAX]) + resto
+
+
+def tira(doc, xs, k) -> str:
+    """El recorrido de un vistazo: marcas en su posición dentro del documento."""
+    largo = [0]
+    for f in doc.fs:
+        largo.append(largo[-1] + len(f.tex))
+    en = lambda x: round((largo[x[0]] + x[1]) / (largo[-1] or 1) * 236 + 2, 1)
+    usos = "".join(f"M{p} 5v8" for p in sorted({en(x) for j, x in enumerate(xs) if j != k}))
+    rayas = "".join(f"M{en((i, 0))} 0v18" for i in range(1, len(doc.fs)))
+    return (f"<svg viewBox='0 0 240 18' width=240 height=18 role=img aria-label='recorrido'><path d='{rayas}' class=r />"
+            f"<path d='{usos}' class=u /><circle cx={en(xs[k])} cy=9 r=4 /></svg>")
+
+
+def recorrido(doc, r, ap, c) -> str:
+    """Con qué se presenta, por dónde pasa y a dónde llega."""
+    x = r["conceptos"][c]
+    q = ap[c][x["presentado"]]
+    f = doc.fs[q[0]]
+    a, b = f.tramo(f.parrafos, q[1])
+    con = [d for d in ap if d != c and any(y[0] == q[0] and a <= y[1] < b for y in ap[d])]
+    por = Counter(doc.fs[y[0]].nombre for y in ap[c])
+    camino = r["caminos"].get(c)
+    dice = [f"Se presenta en {e(doc.donde(*q[:2]))}{'' if x['confirmado'] else ' (lo propone el programa: ' + e('; '.join(x['pruebas'])) + ')'}.",
+            "Sale en: " + ", ".join(f"{e(n)} ({k})" for n, k in por.items()) + f". Última vez: {e(doc.donde(*ap[c][-1][:2]))}."]
+    if con:
+        dice.append("Comparte párrafo de presentación con: " + e(", ".join(con[:12])) + (" …" if len(con) > 12 else "") + ".")
+    if camino:
+        dice.append("Llega a la raíz: " + (e(" → ".join(camino)) if len(camino) > 1 else "se usa en ella") + ".")
+    return "".join(f"<p>{d}</p>" for d in dice)
 
 
 def afirmacion(doc, ind, x) -> str:
@@ -89,14 +110,14 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
     orden = [*REGLAS, *sorted({f["regla"] for f in fallos} - set(REGLAS))]
     grupos = [(g, [f for f in fallos if f["regla"] == g]) for g in orden]
     grupos = sorted([g for g in grupos if g[1]], key=lambda g: (g[1][0]["nivel"] != "bloquea", orden.index(g[0])))
-    o.append("<ul>" + "".join(f"<li><a href='#{e(g)}'>{e(REGLAS.get(g, ('Regla ' + g,))[0])}</a>: {len(fs)}"
+    o.append("<ul>" + "".join(f"<li><a href='#{e(g)}'>{codigo(g)}: {e(REGLAS.get(g, ('', 'Regla ' + g))[1])}</a>: {len(fs)}"
                               f"{' (bloquea)' if fs[0]['nivel'] == 'bloquea' else ''}</li>" for g, fs in grupos) + "</ul>")
     propias = {g["id"]: g for g in doc.conf.get("regla", [])}
     for g, fs in grupos:
-        titulo, que = REGLAS.get(g, (f"Regla {g}", ""))
+        titulo, que = REGLAS.get(g, ("", f"Regla {g}", ""))[1:]
         if g in propias:
             que = f"Lo que se presenta en {', '.join(propias[g]['presentado_en'])} tiene que usarse en {', '.join(propias[g]['usado_en'])}."
-        o.append(f"<h2 id='{e(g)}'>{e(titulo)} ({len(fs)})</h2><p class=g>{e(que)}</p>")
+        o.append(f"<h2 id='{e(g)}'>{e(titulo)} ({len(fs)}) <small>{codigo(g)}</small></h2><p class=g>{e(que)}</p>")
         if g == "sin-decidir":
             o.append("<p>" + ", ".join(f"{e(f['concepto'])} <small>({e(f['lugares'][0])})</small>" for f in fs) + "</p>")
             continue
@@ -118,7 +139,7 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
             ver = 25 if g == "sin-fundar" else 8
             o.append("".join(xs[:ver]) + (f"<details><summary>Ver {len(xs) - ver} más</summary>{''.join(xs[ver:])}</details>" if xs[ver:] else ""))
             continue
-        for f in fs:
+        for f in sorted(fs, key=lambda f: (f["nivel"] != "bloquea", f["concepto"][0] == "$")):
             c = f["concepto"]
             o.append(f"<h3>{e(c)}</h3>")
             if c not in ap:
@@ -131,13 +152,13 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
                          + "<p>Aquí se presenta:</p>" + cita(doc, x))
             else:
                 o.append(cita(doc, x))
-    o.append(f"<h2>Todos los conceptos ({len(ap)})</h2><table><tr><th>Concepto<th>Se presenta<th class=n>Usos<th>Último uso<th>Estado")
+    o.append(f"<h2>Todos los conceptos ({len(ap)})</h2><p class=g>Cada línea es el texto de principio a fin: el punto es donde se presenta y cada marca, un uso. Las rayas claras separan los ficheros. Pulsa un concepto para ver su recorrido.</p>"
+             "<table><tr><th>Concepto<th>Recorrido<th class=n>Usos<th>Estado")
     for c in sorted(ap, key=lambda c: ap[c][r["conceptos"][c]["presentado"]]):
         x = r["conceptos"][c]
         q = sorted({f["regla"] for f in fallos if f["concepto"] == c})
-        o.append(f"<tr><td>{e(' = '.join(x['formas']))}<td>{e(doc.donde(*ap[c][x['presentado']][:2]))}"
-                 f"{'' if x['confirmado'] else ' (sin confirmar)'}<td class=n>{len(ap[c])}<td>{e(doc.donde(*ap[c][-1][:2]))}"
-                 f"<td>{e(', '.join(q) or 'bien')}")
+        o.append(f"<tr><td><details><summary class=c>{e(' = '.join(x['formas']))}</summary>{recorrido(doc, r, ap, c)}</details>"
+                 f"<td>{tira(doc, ap[c], x['presentado'])}<td class=n>{len(ap[c])}<td>{', '.join(f'<a href=#{e(g)}>{codigo(g)}</a>' for g in q) or 'bien'}")
     buenas = [x for x in r["oraciones"] if x["clase"] == "afirmación" and x["estado"] == "fundada"]
     if buenas:
         o.append(f"</table><h2>Afirmaciones con prueba ({len(buenas)})</h2><p class=g>Con el recorrido hasta la prueba.</p><details><summary>Ver la lista</summary>")
