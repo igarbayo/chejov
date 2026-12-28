@@ -11,6 +11,7 @@ from .conceptos import apariciones, cargar_decisiones, presentado, terminos
 from .diccionario import cargar
 from .documento import Documento, ErrorEntrada
 from .informe import informe
+from .mensajes import REGLAS, codigo, mensaje
 from .reconocer import Reconocedor
 
 BLOQUEA, AVISA = "bloquea", "avisa"
@@ -164,6 +165,7 @@ def main() -> int:
     a.add_argument("--certificado", type=Path)
     a.add_argument("--estricto", action="store_true", help="sin detección automática: todo tiene que estar clasificado")
     a.add_argument("--informe", type=Path, help="informe en HTML con todo lo que está mal")
+    a.add_argument("--todo", action="store_true", help="enseña también todos los avisos, no solo lo que bloquea")
     a.add_argument("--nota", default="", help="aviso que encabeza el informe")
     x = a.parse_args()
     try:
@@ -182,18 +184,16 @@ def main() -> int:
     if x.certificado:
         x.certificado.write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     sin = [f for f in r["fallos"] if f["regla"] == "sin-decidir"]
-    raros = [f for f in r["fallos"] if f["regla"] == "sin-presentar"]
-    afirma = Counter(o["estado"] for o in r["oraciones"] if o["clase"] == "afirmación")
-    callar = ("sin-decidir", "sin-presentar", "sin-fundar", "apoyo-flojo")
-    for f in [f for f in r["fallos"] if f["regla"] not in callar] + sin[:10]:
-        print(f"{f['nivel']:8}{f['regla']:16}{f['concepto']}: {f['texto']}  [{', '.join(f['lugares'][:4])}]")
+    for f in [f for f in r["fallos"] if f not in sin and (x.todo or f["nivel"] == BLOQUEA)] + sin[:10]:
+        print(mensaje(doc, r, f))
     if len(sin) > 10:
         print(f"... y {len(sin) - 10} más sin clasificar")
-    if raros:
-        print(f"{len(raros)} expresiones se usan y no se presentan (en el informe)")
+    for g, k in Counter(f["regla"] for f in r["fallos"] if f["nivel"] == AVISA).items():
+        print(f"aviso[{codigo(g)}]: {k} · {REGLAS.get(g, ('', 'regla ' + g))[1].lower()}")
+    afirma = Counter(o["estado"] for o in r["oraciones"] if o["clase"] == "afirmación")
     if afirma:
         print(f"{sum(afirma.values())} afirmaciones: {afirma['fundada']} con una prueba detrás, {afirma['débil']} con apoyo flojo "
-              f"y {afirma['sin fundar']} sin nada (en el informe)")
+              f"y {afirma['sin fundar']} sin nada")
     n = sum(f["nivel"] == BLOQUEA for f in r["fallos"])
     p = sum(not c["confirmado"] for c in r["conceptos"].values())
     print(f"{len(r['conceptos'])} conceptos ({p} con el lugar de presentación sin confirmar); "

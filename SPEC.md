@@ -38,6 +38,8 @@ La página solo escucha en `127.0.0.1`, rechaza otros orígenes y no guarda si e
 
 ## 3. Comprobar
 
+Cada regla tiene un código fijo (`chejov/mensajes.py`).
+
 | Regla | Nivel | Qué mira |
 |---|---|---|
 | `sin-decidir` | bloquea | palabra sin clasificar (solo con `--estricto`) |
@@ -74,7 +76,7 @@ Medido con 70 oraciones de la memoria etiquetadas antes de escribir las reglas: 
 
 ## 5. Informe
 
-`comprobar --informe` escribe un HTML: qué falla y por qué, con cada frase citada y su línea; el estado de todos los conceptos; qué se ha leído, qué no y con qué motivo.
+`comprobar --informe` escribe un HTML: qué falla y por qué, con cada frase citada y su línea; el estado y el recorrido de todos los conceptos (dónde se presenta, por dónde pasa y cómo llega a la raíz); cada afirmación con su camino hasta la prueba; qué se ha leído, qué no y con qué motivo.
 
 ## 6. Definición formal
 

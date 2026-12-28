@@ -15,6 +15,8 @@ py -3 -m unittest discover -s tests -t .
 
 Con `--estricto`, `comprobar` no detecta nada solo y exige que todo esté clasificado a mano.
 
+Los fallos salen como en un compilador, con su código (`CH01`…), la frase subrayada y qué hacer. `--todo` enseña también cada aviso.
+
 `comprobar` sale con 0 si va bien, 1 si hay fallos que bloquean y 2 si algo no se puede leer.
 
 `doc.toml`, con las rutas relativas a él y en orden de lectura:
