@@ -7,6 +7,7 @@ REGLAS = {
     "orden": ("Se usa antes de presentarse", "Preséntalo antes, o remite con \\ref a la sección donde se presenta."),
     "sin-decidir": ("Sin clasificar", "Clasifícalo en la página de clasificar. Hasta entonces el informe no es completo."),
     "excepcion-sobra": ("Excepción que ya no hace falta", "Quítala de doc.toml."),
+    "sin-presentar": ("Se usa y no se presenta", "Dilo con una frase la primera vez, o márcalo como ya conocido. De más propio de este texto a menos."),
     "retomar": ("Se presenta y no se retoma", "Úsalo más adelante, o quítalo."),
     "llegar": ("No lleva a ninguna parte", "Ni se usa en las raíces ni ayuda a presentar algo que se use en ellas."),
     "nuevo-al-final": ("Nuevo en las conclusiones", "Preséntalo antes."),
@@ -84,6 +85,15 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
         if g == "sin-decidir":
             o.append("<p>" + ", ".join(f"{e(f['concepto'])} <small>({e(f['lugares'][0])})</small>" for f in fs) + "</p>")
             continue
+        if g == "sin-presentar":
+            x = r["candidatos"]
+            fs = sorted(fs, key=lambda f: (-x[f["concepto"]]["fuerza"], f["concepto"]))
+            filas = [f"<tr><td>{e(f['concepto'])}<td class=n>{len(f['lugares'])}<td>{e(f['lugares'][0])}<td>{e('; '.join(x[f['concepto']]['pruebas']))}" for f in fs]
+            cab = "<table><tr><th>Expresión<th class=n>Usos<th>Primera vez<th>Por qué parece un concepto"
+            o.append(cab + "".join(filas[:40]) + "</table>")
+            if filas[40:]:
+                o.append(f"<details><summary>Ver {len(filas) - 40} más</summary>{cab}{''.join(filas[40:])}</table></details>")
+            continue
         for f in fs:
             c = f["concepto"]
             o.append(f"<h3>{e(c)}</h3>")
@@ -104,6 +114,10 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
         o.append(f"<tr><td>{e(' = '.join(x['formas']))}<td>{e(doc.donde(*ap[c][x['presentado']][:2]))}"
                  f"{'' if x['confirmado'] else ' (sin confirmar)'}<td class=n>{len(ap[c])}<td>{e(doc.donde(*ap[c][-1][:2]))}"
                  f"<td>{e(', '.join(q) or 'bien')}")
+    if r.get("resto"):
+        o.append(f"</table><h2>Lo que no se ha tomado como concepto ({len(r['resto'])})</h2><p class=g>Palabras que nadie presenta y que no son "
+                 "propias de este texto, de más a menos propias. Si falta algo, está aquí.</p><details><summary>Ver la lista</summary><p>"
+                 + ", ".join(e(t) for t, _ in r["resto"]) + "</p></details><table>")
     o.append("</table><h2>Qué se ha leído</h2><table><tr><th>Fichero<th class=n>Palabras<th class=n>Símbolos<th>Dónde")
     for f in doc.fs:
         z = Counter(f.zona(t.pos) for t in f.tokens)

@@ -6,6 +6,7 @@ import tempfile
 from bisect import bisect_right
 from pathlib import Path
 
+from .automatico import completar
 from .comprobar import analizar, avisado, en, zonas
 from .conceptos import cargar_decisiones
 from .diccionario import cargar
@@ -52,7 +53,9 @@ def main() -> int:
     try:
         doc = Documento.abrir(x.documento, Reconocedor(cargar()))
         doc.conf.pop("excepcion", None)  # se comparan los veredictos antes de perdonar nada
-        r = analizar(doc, cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json")))
+        d = cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json"))
+        d, pistas, _ = completar(doc, d)
+        r = analizar(doc, d, pistas)
         cs, datos = exportar(doc, r)
         lean = ejecutar(x.lean, datos)
     except (ErrorEntrada, OSError, ValueError) as e:

@@ -1,7 +1,7 @@
 # Spec: chejov
 
-- **Estado:** programado (28-12-2026). Falta que Nacho clasifique las palabras; hasta entonces no hay resultado sobre la memoria.
-- **Decisiones de Nacho:** repo aparte del TFG, sin IA, y la lista de conceptos se clasifica a mano una vez.
+- **Estado:** programado (28-12-2026). Detecta los conceptos sin ayuda; corregirlos a mano es opcional.
+- **Decisiones de Nacho:** repo aparte del TFG, sin IA y sin depender del formato; todo concepto se detecta solo y tiene que poder seguirse por el texto.
 
 ## 1. Reconocer (hecho)
 
@@ -20,9 +20,17 @@ Un `$` sin pareja, una llave sin cerrar una fórmula con una línea en blanco o 
 
 ## 2. Decidir
 
-Lo hace una persona, una vez, en la página de `clasificar`. Todo va a `decisiones.json`:
+**Solo (por defecto).** Un concepto es lo que el texto trata como tal, y cada uno lleva sus pruebas:
 
-- Cada palabra es `corriente`, `concepto` o `conocido` (el lector ya lo sabe). Una palabra sin decidir bloquea.
+- Grado A, se presenta: lo nombra («chámase X»), lo define («X é un…», «X, isto é,»), lo destaca, le da una sigla, o le pone nombre a un símbolo («tamaño $n$», «con $J$ a suma…», «sexa $x$», $x=\ldots$, $x\in\ldots$). Se le exigen todas las reglas.
+- Grado B, es propio del texto pero nadie lo presenta: sale mucho más que en la lengua general (frecuencia aquí entre proporción de artículos de la Wikipedia que lo llevan) o es una expresión que se repite. Da el aviso `sin-presentar`.
+- El resto se lista en el informe con su puntuación.
+
+Medido sobre la memoria, tapando el destacado para que no hiciera trampa: encuentra 39 de los 59 términos que el autor destaca. Con el destacado, los 59, pero eso no mide nada, porque el destacado es una de las pistas. No se garantiza que coja todos.
+
+**A mano (opcional).** Lo que diga la persona manda siempre. Con `--estricto` es la única fuente. Se hace en la página de `clasificar` y va a `decisiones.json`:
+
+- Cada palabra es `corriente`, `concepto` o `conocido` (el lector ya lo sabe). Con `--estricto`, una palabra sin decidir bloquea.
 - Cada concepto tiene sus sinónimos y el lugar donde se presenta. El programa propone uno (destacado, verbo de definición, entorno de definición o, si no hay nada, la primera aparición) y la persona lo confirma. Lo no confirmado se cuenta en el resumen.
 - El lugar se guarda como cita literal única. Si el texto de alrededor cambia, el programa se para y pide señalarlo otra vez.
 
@@ -32,8 +40,9 @@ La página solo escucha en `127.0.0.1`, rechaza otros orígenes y no guarda si e
 
 | Regla | Nivel | Qué mira |
 |---|---|---|
-| `sin-decidir` | bloquea | palabra sin clasificar |
-| `orden` | bloquea | se usa antes de presentarse, salvo que la oración remita con `\ref` a la sección donde se presenta |
+| `sin-decidir` | bloquea | palabra sin clasificar (solo con `--estricto`) |
+| `sin-presentar` | avisa | parece un concepto y nadie lo presenta |
+| `orden` | bloquea | se usa antes de presentarse, salvo que la oración remita con `\ref` a la sección donde se presenta, o que sea una fórmula explicada en su mismo párrafo. En un símbolo detectado solo, avisa |
 | `retomar` | avisa | no reaparece en otro párrafo |
 | `llegar` | avisa | no se usa en una raíz, ni en el párrafo que presenta algo que sí llega |
 | `nuevo-al-final` | avisa | se presenta en las conclusiones |
@@ -55,7 +64,7 @@ Los títulos no cuentan como uso; las tablas, las figuras y las fórmulas sí. S
 
 ## 6. Definición formal
 
-**Datos.** El documento es una sucesión ordenada de posiciones, $D$. La lectura asigna a cada posición una sola clase y saca una sucesión de piezas (palabras reducidas a su lema y símbolos). La persona aporta:
+**Datos.** El documento es una sucesión ordenada de posiciones, $D$. La lectura asigna a cada posición una sola clase y saca una sucesión de piezas (palabras reducidas a su lema y símbolos). La detección automática o la persona aportan:
 
 - $\delta$: piezas → {corriente, concepto, conocido};
 - $C$, los conceptos, cada uno con sus formas (sucesiones de piezas);
@@ -66,7 +75,7 @@ De ahí se calcula $O(c)$, las posiciones donde aparece alguna forma de $c$. Con
 **Propiedades.**
 
 1. Totalidad: $\delta$ está definida en toda pieza nominal y todo símbolo de $D$.
-2. Orden: para todo $c$ y todo $o\in O(c)$ fuera de los títulos, $o\ge\iota(c)$, o la oración de $o$ remite a la sección de $\iota(c)$.
+2. Orden: para todo $c$ y todo $o\in O(c)$ fuera de los títulos, $o\ge\iota(c)$, o la oración de $o$ remite a la sección de $\iota(c)$, o $o$ está en una fórmula y $\mathrm{par}(o)=\mathrm{par}(\iota(c))$.
 3. Seguimiento: existe $o\in O(c)$, $o>\iota(c)$, con $\mathrm{par}(o)\ne\mathrm{par}(\iota(c))$.
 4. Alcance: $c\in L$, donde $L$ es el menor conjunto que contiene los conceptos con alguna aparición en $R$ y, con cada $c$, todo $b$ con $O(b)\cap\mathrm{par}(\iota(c))\ne\emptyset$.
 
