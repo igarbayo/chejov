@@ -14,6 +14,9 @@ import tempfile
 import tomllib
 from pathlib import Path
 
+from .reconocer import cerrar_llave
+
+CALCULO = re.compile(r"\\rinline(?=\{)")
 GRAFICO = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^{}]*)\}")
 
 
@@ -32,6 +35,31 @@ def lineas(fuente: str, tejido: str) -> list[int]:
     for _, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
         for j in range(j1, j2):
             r[j] = max(1, min(i1 + j - j1, max(i1, i2 - 1)) + 1)
+    return r
+
+
+def calculos(fuente: str, tejido: str, mapa: list[int]) -> list[tuple[int, int, int, str]]:
+    """Dónde ha quedado cada \\rinline{...}: (inicio, fin, línea del fuente, código). Corrige con ellos el mapa de líneas. Se para si alguno no cuadra."""
+    a, b, r = fuente.split("\n"), tejido.split("\n"), []
+    inicio = [0]
+    for l in b:
+        inicio.append(inicio[-1] + len(l) + 1)
+    for n, l in enumerate(a, 1):
+        pat, cods, i = "", [], 0
+        if l.lstrip().startswith("%"):
+            continue
+        while m := CALCULO.search(l, i):
+            fin = cerrar_llave(l, m.end())
+            pat, i = pat + re.escape(l[i:m.start()]) + "(.*?)", fin
+            cods.append(l[m.end() + 1:fin - 1])
+        if not cods:
+            continue
+        ms = [(j, m) for j, k in enumerate(b) if (m := re.fullmatch(pat + re.escape(l[i:]), k))]
+        if len(ms) != 1:
+            raise SystemExit(f"no encuentro lo calculado en la línea {n}")
+        j, m = ms[0]
+        mapa[j] = n
+        r += [(inicio[j] + m.start(k + 1), inicio[j] + m.end(k + 1), n, c) for k, c in enumerate(cods)]
     return r
 
 
@@ -69,7 +97,7 @@ def main() -> int:
     if not rscript or not shutil.which("pdftotext"):
         print("ERROR: hacen falta Rscript y pdftotext en el PATH", file=sys.stderr)
         return 2
-    mapa, figuras = {}, 0
+    mapa, cifras, figuras = {}, {}, 0
     with tempfile.TemporaryDirectory() as t:
         t = Path(t)
         trabajos = []
@@ -95,12 +123,14 @@ def main() -> int:
                 figuras += k
             (salida / n).parent.mkdir(parents=True, exist_ok=True)
             (salida / n).write_text(tex, encoding="utf-8", newline="\n")
-            mapa[n] = lineas(p.read_text(encoding="utf-8").replace("\r\n", "\n"), tex)
+            fuente = p.read_text(encoding="utf-8").replace("\r\n", "\n")
+            mapa[n] = lineas(fuente, tex)
+            cifras[n] = calculos(fuente, tex, mapa[n])
     if any(suma(p) != sumas[n] for n, p in zip(conf["ficheros"] + conf["tecido"]["depende"], fuentes + depende)):
         print("ERROR: un fuente ha cambiado mientras se tejía", file=sys.stderr)
         return 2
-    (salida / "orixe.json").write_text(json.dumps({"sumas": sumas, "lineas": mapa}) + "\n", encoding="utf-8", newline="\n")
-    print(f"tejidos {len(mapa)} ficheros, {figuras} figuras leídas")
+    (salida / "orixe.json").write_text(json.dumps({"sumas": sumas, "lineas": mapa, "calculos": cifras}) + "\n", encoding="utf-8", newline="\n")
+    print(f"tejidos {len(mapa)} ficheros, {figuras} figuras leídas, {sum(map(len, cifras.values()))} cifras calculadas")
     return 0
 
 

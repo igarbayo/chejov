@@ -31,7 +31,8 @@ def reglas(doc, d):
     r = analizar(doc, d)
     mal, _ = repasar(r, {f.nombre: f.tex for f in doc.fs})
     assert not mal, mal
-    return {(f["regla"], f["concepto"]) for f in r["fallos"]}
+    # Las afirmaciones se prueban en test_afirmaciones.
+    return {(f["regla"], f["concepto"]) for f in r["fallos"] if f["regla"] not in ("sin-fundar", "apoyo-flojo")}
 
 
 class Criterios(unittest.TestCase):

@@ -43,6 +43,8 @@ La página solo escucha en `127.0.0.1`, rechaza otros orígenes y no guarda si e
 | `sin-decidir` | bloquea | palabra sin clasificar (solo con `--estricto`) |
 | `sin-presentar` | avisa | parece un concepto y nadie lo presenta |
 | `orden` | bloquea | se usa antes de presentarse, salvo que la oración remita con `\ref` a la sección donde se presenta, o que sea una fórmula explicada en su mismo párrafo. En un símbolo detectado solo, avisa |
+| `sin-fundar` | avisa | afirmación sin ninguna prueba ni pista |
+| `apoyo-flojo` | avisa | afirmación con una pista, pero sin prueba |
 | `retomar` | avisa | no reaparece en otro párrafo |
 | `llegar` | avisa | no se usa en una raíz, ni en el párrafo que presenta algo que sí llega |
 | `nuevo-al-final` | avisa | se presenta en las conclusiones |
@@ -54,9 +56,21 @@ Los títulos no cuentan como uso; las tablas, las figuras y las fórmulas sí. S
 
 **Límites.** Un mismo símbolo con dos significados no se detecta. Que dos conceptos compartan párrafo no prueba que uno dependa del otro: `llegar` es una aproximación. Un sinónimo que nadie apunta no se detecta. Que la presentación explique bien el concepto lo juzga la persona.
 
+### Afirmaciones
+
+Una afirmación es una oración con un verbo en forma personal que dice cómo es algo. Se apartan, y se cuentan en el informe, las preguntas, las definiciones, los supuestos, las notas del autor, lo que el texto dice de sí mismo y los pasos («úsase…»). En la duda, es afirmación.
+
+- **Prueba:** una cita, una referencia a una tabla, figura, ecuación o teorema, una cifra calculada por el R del documento, una cifra que sale en una tabla o figura, o el pie de la propia figura.
+- **Pista:** una razón en la misma frase («porque…»), una fórmula, una referencia a otra sección o una cita en el mismo párrafo.
+- **Enlace:** «Por iso», «Isto», «É dicir»… al empezar heredan de la oración anterior del párrafo; un elemento de lista, de la frase que la abre.
+
+Fundada es la que llega a una prueba siguiendo los enlaces. Es el mismo menor punto fijo que `llegar`, así que lo comprueba el mismo teorema de Lean. Las cifras escritas a mano que no salen en ninguna tabla ni figura se señalan.
+
+Medido con 70 oraciones de la memoria etiquetadas antes de escribir las reglas: a la primera, encontró 36 de las 37 afirmaciones y marcó 17 de más. Tras corregir lo que enseñó esa muestra, 37 y 7, pero ya no es una medida limpia. No dice si la prueba demuestra lo que se afirma. Solo gallego.
+
 ## 4. Verificar
 
-`verificar` no comparte código con el resto. Repasa huellas, posiciones, apariciones que falten de las formas citadas y los veredictos de `orden` y `retomar`. No repasa `llegar`, las reglas propias ni `sin-decidir`.
+`verificar` no comparte código con el resto. Repasa huellas, posiciones, el recorrido de cada afirmación hasta su prueba, apariciones que falten de las formas citadas y los veredictos de `orden` y `retomar`. No repasa `llegar`, las reglas propias ni `sin-decidir`.
 
 ## 5. Informe
 
