@@ -45,6 +45,7 @@ class Fichero:
     limpio: str = ""
     origen: list | None = None                       # línea del fuente de cada línea tejida
     fuera: list = field(default_factory=list)        # (ini, fin, motivo)
+    calculos: list = field(default_factory=list)     # (ini, fin, línea del fuente, código) de cada cifra calculada
 
     def linea(self, pos: int) -> int:
         n = self.tex.count("\n", 0, pos) + 1
@@ -136,7 +137,7 @@ class Documento:
     @classmethod
     def abrir(cls, ruta: Path, r: Reconocedor) -> "Documento":
         conf = tomllib.loads(ruta.read_text(encoding="utf-8"))
-        sobra = set(conf) - {"ficheros", "raices", "conclusiones", "regla", "excepcion", "tecido", "fuera"}
+        sobra = set(conf) - {"ficheros", "raices", "conclusiones", "regla", "excepcion", "tecido", "fuera", "fundada"}
         if sobra or not conf.get("ficheros"):
             raise ErrorEntrada(f"{ruta.name}: claves desconocidas {sorted(sobra)}" if sobra else "faltan ficheros")
         fs, orixe, d = [], None, ruta.parent
@@ -159,6 +160,9 @@ class Documento:
             fs.append(leer(corto, tex, r, fuera.pop(corto, ())))
             if orixe:
                 fs[-1].origen = orixe["lineas"][corto]
+                if "calculos" not in orixe:
+                    raise ErrorEntrada(f"lo tejido es de una versión anterior: py -3 -m chejov.tecer {ruta}")
+                fs[-1].calculos = orixe["calculos"][corto]
         if fuera:
             raise ErrorEntrada(f"«fuera» habla de ficheros que no están: {sorted(fuera)}")
         faltan = {m[1] for f in fs for m in re.finditer(r"\\(?:input|include)\{([^{}]*)\}", re.sub(r"(?m)(?<!\\)%.*$", "", f.tex))}

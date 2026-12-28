@@ -2,8 +2,10 @@
 import argparse
 import json
 import sys
+from collections import Counter
 from pathlib import Path
 
+from .afirmaciones import ficha, oraciones
 from .automatico import completar
 from .conceptos import apariciones, cargar_decisiones, presentado, terminos
 from .diccionario import cargar
@@ -122,11 +124,18 @@ def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
             if en(x, za) and not any(en(y, zb) for y in texto[c]):
                 fallo(g["id"], g["nivel"], c, [doc.donde(*x[:2])], "no se usa donde pide la regla")
 
+    for o in (os := oraciones(doc, doc.conf.get("fundada", []))):
+        if o.clase == "afirmación" and o.estado != "fundada":
+            f = doc.fs[o.i]
+            fallo("sin-fundar" if o.estado == "sin fundar" else "apoyo-flojo", AVISA, " ".join(f.tex[o.ini:o.fin].split())[:90],
+                  [doc.donde(o.i, o.ini)], "; ".join(q for _, q, *_ in o.apoyos) or "no hay ninguna prueba a la vista")
+            fallos[-1]["oracion"] = os.index(o)
+
     # Excepciones: con motivo, y si sobran, fallan.
     quedan = []
     exc = {}
     for e in doc.conf.get("excepcion", []):
-        if set(e) != {"regla", "concepto", "motivo"} or not e["motivo"].strip() or e["regla"] == "sin-decidir":
+        if set(e) != {"regla", "concepto", "motivo"} or not e["motivo"].strip() or e["regla"] in ("sin-decidir", "sin-fundar", "apoyo-flojo"):
             raise ErrorEntrada(f"excepción mal formada: {e}")
         exc[e["regla"], e["concepto"]] = False
     for f in fallos:
@@ -144,7 +153,8 @@ def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
                               "presentado": ap[c].index(intro[c]), "confirmado": conf[c],
                               "pruebas": pistas[c].pruebas if c in pistas else ["lo dice la persona"]} for c in intro},
             "candidatos": {c: {"apariciones": [[doc.fs[i].nombre, a, b, doc.fs[i].tex[a:b]] for i, a, b in ap[c]],
-                               "fuerza": round(p.fuerza, 3), "pruebas": p.pruebas} for c, p in candidatos.items()}}
+                               "fuerza": round(p.fuerza, 3), "pruebas": p.pruebas} for c, p in candidatos.items()},
+            "oraciones": [ficha(doc, o) for o in os]}
 
 
 def main() -> int:
@@ -173,12 +183,17 @@ def main() -> int:
         x.certificado.write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     sin = [f for f in r["fallos"] if f["regla"] == "sin-decidir"]
     raros = [f for f in r["fallos"] if f["regla"] == "sin-presentar"]
-    for f in [f for f in r["fallos"] if f not in sin and f not in raros] + sin[:10]:
+    afirma = Counter(o["estado"] for o in r["oraciones"] if o["clase"] == "afirmación")
+    callar = ("sin-decidir", "sin-presentar", "sin-fundar", "apoyo-flojo")
+    for f in [f for f in r["fallos"] if f["regla"] not in callar] + sin[:10]:
         print(f"{f['nivel']:8}{f['regla']:16}{f['concepto']}: {f['texto']}  [{', '.join(f['lugares'][:4])}]")
     if len(sin) > 10:
         print(f"... y {len(sin) - 10} más sin clasificar")
     if raros:
         print(f"{len(raros)} expresiones se usan y no se presentan (en el informe)")
+    if afirma:
+        print(f"{sum(afirma.values())} afirmaciones: {afirma['fundada']} con una prueba detrás, {afirma['débil']} con apoyo flojo "
+              f"y {afirma['sin fundar']} sin nada (en el informe)")
     n = sum(f["nivel"] == BLOQUEA for f in r["fallos"])
     p = sum(not c["confirmado"] for c in r["conceptos"].values())
     print(f"{len(r['conceptos'])} conceptos ({p} con el lugar de presentación sin confirmar); "

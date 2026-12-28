@@ -221,6 +221,25 @@ def repasar(cert: dict, textos: dict[str, str], fuera: dict | None = None) -> tu
             mal.append(f"{c}: fallo de «retomar», pero sí se retoma")
         if ("retomar", c) not in fallos | salvo and not despues:
             mal.append(f"{c}: no se retoma y el certificado no lo dice")
+    # Afirmaciones: la cita es literal, el recorrido va paso a paso hasta una prueba y nada sin fundar lleva \\cite.
+    os = cert.get("oraciones", [])
+    for k, x in enumerate(os):
+        t, donde = textos[x["fichero"]], f"{x['fichero']}:{x['ini']}"
+        if t[x["ini"]:x["fin"]] != x["cita"]:
+            mal.append(f"la oración de {donde} no es la que dice el certificado")
+        for _, _, s, a, b in x["apoyos"]:
+            if t[a:b] != s:
+                mal.append(f"la prueba de {donde} no está donde dice")
+        sin = re.sub(r"(?m)(?<!\\)%.*$", "", x["cita"])
+        if x["estado"] == "fundada":
+            c = x["camino"]
+            if not c or c[0] != k or not any(f == "fuerte" and s for f, _, s, *_ in os[c[-1]]["apoyos"]) \
+                    or any(j not in [d[0] for d in os[i]["de"]] for i, j in zip(c, c[1:])):
+                mal.append(f"el recorrido de {donde} no llega a ninguna prueba")
+        elif "\\cite" in sin:
+            mal.append(f"{donde} lleva una cita y el certificado dice que no está fundada")
+        elif any(os[j]["estado"] == "fundada" for j, _ in x["de"]):
+            mal.append(f"{donde} hereda de algo fundado y el certificado no lo dice")
     return mal, otras
 
 

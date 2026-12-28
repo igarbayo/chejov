@@ -1,6 +1,6 @@
 # chejov
 
-Comprueba, en un documento LaTeX en gallego, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov). Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
+Comprueba, en un documento LaTeX en gallego, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov), y que cada afirmación se apoya en algo que se puede señalar. Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
 
 ```
 py -3 -m chejov.diccionario                          # una vez: descarga el diccionario, con commit y SHA-256 fijos
@@ -38,6 +38,10 @@ id = "1-2"
 presentado_en = ["cap1/capitulo.tex"]
 usado_en = ["cap2/capitulo.tex"]
 nivel = "avisa"                       # o "bloquea"
+
+[[fundada]]                           # una afirmación que no necesita apoyo; si ya lo tiene, para
+cita = "trozo literal que solo está en esa afirmación"
+motivo = "es de dominio público"
 
 [[excepcion]]                         # si deja de hacer falta, bloquea
 regla = "retomar"

@@ -6,6 +6,7 @@ import tempfile
 from bisect import bisect_right
 from pathlib import Path
 
+from .afirmaciones import oraciones, para_lean
 from .automatico import completar
 from .comprobar import analizar, avisado, en, zonas
 from .conceptos import cargar_decisiones
@@ -57,16 +58,19 @@ def main() -> int:
         d, pistas, _ = completar(doc, d)
         r = analizar(doc, d, pistas)
         cs, datos = exportar(doc, r)
+        os = oraciones(doc, doc.conf.get("fundada", []))
         lean = ejecutar(x.lean, datos)
+        lean_os = ejecutar(x.lean, para_lean(os)) if os else []
     except (ErrorEntrada, OSError, ValueError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     fallos = {(f["regla"], f["concepto"]) for f in r["fallos"]}
     reglas = ("orden", "retomar", "llegar") if doc.conf.get("raices") else ("orden", "retomar")
     mal = [(c, g) for c, v in zip(cs, lean, strict=True) for g, bien in zip(reglas, v) if ((g, c) in fallos) == bool(bien)]
+    mal += [(f"{doc.donde(o.i, o.ini)}", "fundada") for o, v in zip(os, lean_os, strict=True) if (o.estado == "fundada") != bool(v[2])]
     for c, g in mal:
         print(f"NO COINCIDE {g}: {c}")
-    print(f"{len(cs)} conceptos, {len(cs) * len(reglas)} veredictos: {'NO COINCIDEN' if mal else 'coinciden con el núcleo de Lean'}")
+    print(f"{len(cs)} conceptos, {len(cs) * len(reglas)} veredictos; {len(os)} oraciones: {'NO COINCIDEN' if mal else 'coinciden con el núcleo de Lean'}")
     return 1 if mal else 0
 
 

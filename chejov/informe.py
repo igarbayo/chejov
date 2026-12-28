@@ -8,6 +8,8 @@ REGLAS = {
     "sin-decidir": ("Sin clasificar", "Clasifícalo en la página de clasificar. Hasta entonces el informe no es completo."),
     "excepcion-sobra": ("Excepción que ya no hace falta", "Quítala de doc.toml."),
     "sin-presentar": ("Se usa y no se presenta", "Dilo con una frase la primera vez, o márcalo como ya conocido. De más propio de este texto a menos."),
+    "sin-fundar": ("Afirmaciones sin nada detrás", "Cita una fuente, señala la tabla o figura que lo muestra, o quítala. Si no le hace falta apoyo, dilo en doc.toml con [[fundada]]."),
+    "apoyo-flojo": ("Afirmaciones con apoyo flojo", "Hay una razón o una cita cerca, pero la frase no señala su prueba. Mira si queda claro de dónde sale."),
     "retomar": ("Se presenta y no se retoma", "Úsalo más adelante, o quítalo."),
     "llegar": ("No lleva a ninguna parte", "Ni se usa en las raíces ni ayuda a presentar algo que se use en ellas."),
     "nuevo-al-final": ("Nuevo en las conclusiones", "Preséntalo antes."),
@@ -52,12 +54,22 @@ def citas(doc, xs) -> str:
     return "".join(c[:MAX]) + resto
 
 
+def afirmacion(doc, ind, x) -> str:
+    dice = []
+    if x["sueltas"]:
+        dice.append("cifra escrita a mano que no sale en ninguna tabla ni figura: " + ", ".join(limpia(s) for s in x["sueltas"]))
+    dice += [q for _, q, *_ in x["apoyos"]]
+    return (f"<blockquote>{e(limpia(x['cita']))}<small>{e(doc.donde(ind[x['fichero']], x['ini']))} · {e(', '.join(x['tipos']))}"
+            f"{' · ' + e('; '.join(dice)) if dice else ''}</small></blockquote>")
+
+
 def informe(doc, d: dict, r: dict, nota: str = "") -> str:
     ind = {f.nombre: i for i, f in enumerate(doc.fs)}
     ap = {c: [(ind[n], a, b) for n, a, b, _ in x["apariciones"]] for c, x in r["conceptos"].items()}
     fallos = r["fallos"]
     sin = [f for f in fallos if f["regla"] == "sin-decidir"]
     bloquean = [f for f in fallos if f["nivel"] == "bloquea"]
+    afirma = Counter(x["estado"] for x in r["oraciones"] if x["clase"] == "afirmación")
     malos = {f["concepto"] for f in fallos}
     bien = [c for c in ap if c not in malos]
     por_confirmar = sum(not x["confirmado"] for x in r["conceptos"].values())
@@ -69,6 +81,9 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
         o.append(f"<p class=mal>Incompleto: quedan {len(sin)} palabras o símbolos sin clasificar. Lo que falte por clasificar no se ha revisado.</p>")
     o.append(f"<p>{len(ap)} conceptos revisados: {len(bien)} bien y {len(ap) - len(bien)} con algo que mirar. "
              f"{len(bloquean) - len(sin)} fallos y {len(fallos) - len(bloquean)} avisos.</p>")
+    if afirma:
+        o.append(f"<p>{sum(afirma.values())} afirmaciones: {afirma['fundada']} llegan a una prueba, {afirma['débil']} tienen un apoyo flojo "
+                 f"y {afirma['sin fundar']} no tienen nada detrás.</p>")
     if por_confirmar:
         o.append(f"<p>En {por_confirmar} conceptos el lugar donde se presentan lo propone el programa y nadie lo ha confirmado.</p>")
     orden = [*REGLAS, *sorted({f["regla"] for f in fallos} - set(REGLAS))]
@@ -94,6 +109,15 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
             if filas[40:]:
                 o.append(f"<details><summary>Ver {len(filas) - 40} más</summary>{cab}{''.join(filas[40:])}</table></details>")
             continue
+        if g in ("sin-fundar", "apoyo-flojo"):
+            os = [r["oraciones"][f["oracion"]] for f in fs]
+            peso = lambda x: (-bool(x["sueltas"]), -len([t for t in x["tipos"] if t != "hecho"]))
+            fila = lambda x: afirmacion(doc, ind, x)
+            o.append("<p class=g>Primero las que dan una cifra sin origen y las que más afirman.</p>")
+            xs = [fila(x) for x in sorted(os, key=peso)]
+            ver = 25 if g == "sin-fundar" else 8
+            o.append("".join(xs[:ver]) + (f"<details><summary>Ver {len(xs) - ver} más</summary>{''.join(xs[ver:])}</details>" if xs[ver:] else ""))
+            continue
         for f in fs:
             c = f["concepto"]
             o.append(f"<h3>{e(c)}</h3>")
@@ -114,6 +138,19 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
         o.append(f"<tr><td>{e(' = '.join(x['formas']))}<td>{e(doc.donde(*ap[c][x['presentado']][:2]))}"
                  f"{'' if x['confirmado'] else ' (sin confirmar)'}<td class=n>{len(ap[c])}<td>{e(doc.donde(*ap[c][-1][:2]))}"
                  f"<td>{e(', '.join(q) or 'bien')}")
+    buenas = [x for x in r["oraciones"] if x["clase"] == "afirmación" and x["estado"] == "fundada"]
+    if buenas:
+        o.append(f"</table><h2>Afirmaciones con prueba ({len(buenas)})</h2><p class=g>Con el recorrido hasta la prueba.</p><details><summary>Ver la lista</summary>")
+        for x in buenas:
+            pasos = []
+            for k, j in zip(x["camino"], x["camino"][1:]):
+                pasos.append(next(q for i, q in r["oraciones"][k]["de"] if i == j) + " → «" + limpia(r["oraciones"][j]["cita"])[:90] + "…»")
+            fin = next(q + (f" {t}" if t.startswith("\\") else "") for f, q, t, *_ in r["oraciones"][x["camino"][-1]]["apoyos"] if f == "fuerte")
+            o.append(f"<blockquote>{e(limpia(x['cita']))}<small>{e(doc.donde(ind[x['fichero']], x['ini']))} · {e(' → '.join([*pasos, fin]))}</small></blockquote>")
+        o.append("</details><table>")
+    otras = Counter(x["clase"] for x in r["oraciones"] if x["clase"] != "afirmación")
+    if otras:
+        o.append(f"</table><p class=g>Oraciones que no se han contado como afirmaciones: {e(', '.join(f'{k} {v}' for k, v in otras.most_common()))}.</p><table>")
     if r.get("resto"):
         o.append(f"</table><h2>Lo que no se ha tomado como concepto ({len(r['resto'])})</h2><p class=g>Palabras que nadie presenta y que no son "
                  "propias de este texto, de más a menos propias. Si falta algo, está aquí.</p><details><summary>Ver la lista</summary><p>"
@@ -133,6 +170,7 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
         o.append("<h2>Excepciones admitidas</h2><ul>" + "".join(
             f"<li>{e(x['concepto'])}, regla {e(x['regla'])}: {e(x['motivo'])}</li>" for x in doc.conf["excepcion"]) + "</ul>")
     o.append("<h2>Qué no puede saber este informe</h2><ul><li>Si la presentación explica bien el concepto.</li>"
+             "<li>Si la prueba que se señala demuestra de verdad lo que se afirma.</li>"
              "<li>Si un mismo símbolo significa dos cosas en sitios distintos.</li><li>Un sinónimo que no esté en la lista.</li>"
              "<li>Si un concepto depende de verdad de otro: lo supone cuando comparten párrafo.</li></ul>")
     return "\n".join(o) + "</html>\n"
