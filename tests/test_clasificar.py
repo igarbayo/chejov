@@ -14,7 +14,7 @@ class Pagina(unittest.TestCase):
         self.addCleanup(t.cleanup)
         self.d = Path(t.name)
         (self.d / "a.tex").write_text("Úsase bagging.\n\nChámase \\emph{bagging}.", encoding="utf-8")
-        (self.d / "doc.toml").write_text('ficheros = ["a.tex"]', encoding="utf-8")
+        (self.d / "doc.toml").write_text('ficheros = ["a.tex"]\nidioma = "gl"', encoding="utf-8")
         self.h = servidor(Sesion(self.d / "doc.toml", self.d / "decisiones.json"), 0)
         threading.Thread(target=self.h.serve_forever, daemon=True).start()
         self.addCleanup(self.h.server_close)

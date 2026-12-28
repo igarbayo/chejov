@@ -8,11 +8,9 @@ from pathlib import Path
 from .afirmaciones import ficha, oraciones
 from .automatico import completar
 from .conceptos import apariciones, cargar_decisiones, presentado, terminos
-from .diccionario import cargar
 from .documento import Documento, ErrorEntrada
 from .informe import informe
 from .mensajes import REGLAS, codigo, mensaje
-from .reconocer import Reconocedor
 
 BLOQUEA, AVISA = "bloquea", "avisa"
 
@@ -158,33 +156,10 @@ def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
             "oraciones": [ficha(doc, o) for o in os]}
 
 
-def main() -> int:
-    a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument("documento", type=Path)
-    a.add_argument("--decisiones", type=Path, help="por defecto, decisiones.json junto al documento")
-    a.add_argument("--certificado", type=Path)
-    a.add_argument("--estricto", action="store_true", help="sin detección automática: todo tiene que estar clasificado")
-    a.add_argument("--informe", type=Path, help="informe en HTML con todo lo que está mal")
-    a.add_argument("--todo", action="store_true", help="enseña también todos los avisos, no solo lo que bloquea")
-    a.add_argument("--nota", default="", help="aviso que encabeza el informe")
-    x = a.parse_args()
-    try:
-        doc = Documento.abrir(x.documento, Reconocedor(cargar()))
-        d = cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json"))
-        pistas = None
-        if not x.estricto:
-            d, pistas, resto = completar(doc, d)
-        r = analizar(doc, d, pistas)
-        r["resto"] = [] if x.estricto else [[t, round(v, 3)] for t, v in resto]
-        if x.informe:
-            x.informe.write_text(informe(doc, d, r, x.nota), encoding="utf-8", newline="\n")
-    except (ErrorEntrada, OSError, ValueError) as e:
-        print(f"ERROR: {e}", file=sys.stderr)
-        return 2
-    if x.certificado:
-        x.certificado.write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+def resumen(doc: Documento, r: dict, todo: bool) -> int:
+    """Lo que sale por la consola. Devuelve cuántos fallos bloquean."""
     sin = [f for f in r["fallos"] if f["regla"] == "sin-decidir"]
-    for f in [f for f in r["fallos"] if f not in sin and (x.todo or f["nivel"] == BLOQUEA)] + sin[:10]:
+    for f in [f for f in r["fallos"] if f not in sin and (todo or f["nivel"] == BLOQUEA)] + sin[:10]:
         print(mensaje(doc, r, f))
     if len(sin) > 10:
         print(f"... y {len(sin) - 10} más sin clasificar")
@@ -198,6 +173,35 @@ def main() -> int:
     p = sum(not c["confirmado"] for c in r["conceptos"].values())
     print(f"{len(r['conceptos'])} conceptos ({p} con el lugar de presentación sin confirmar); "
           f"{n} fallos que bloquean, {len(r['fallos']) - n} avisos")
+    return n
+
+
+def main() -> int:
+    a = argparse.ArgumentParser(description=__doc__)
+    a.add_argument("documento", type=Path)
+    a.add_argument("--decisiones", type=Path, help="por defecto, decisiones.json junto al documento")
+    a.add_argument("--certificado", type=Path)
+    a.add_argument("--estricto", action="store_true", help="sin detección automática: todo tiene que estar clasificado")
+    a.add_argument("--informe", type=Path, help="informe en HTML con todo lo que está mal")
+    a.add_argument("--todo", action="store_true", help="enseña también todos los avisos, no solo lo que bloquea")
+    a.add_argument("--nota", default="", help="aviso que encabeza el informe")
+    x = a.parse_args()
+    try:
+        doc = Documento.abrir(x.documento)
+        d = cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json"))
+        pistas = None
+        if not x.estricto:
+            d, pistas, resto = completar(doc, d)
+        r = analizar(doc, d, pistas)
+        r["resto"] = [] if x.estricto else [[t, round(v, 3)] for t, v in resto]
+        if x.informe:
+            x.informe.write_text(informe(doc, d, r, x.nota), encoding="utf-8", newline="\n")
+    except (ErrorEntrada, OSError, ValueError) as e:
+        print(f"ERROR: {e}", file=sys.stderr)
+        return 2
+    if x.certificado:
+        x.certificado.write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+    n = resumen(doc, r, x.todo)
     return 1 if n else 0
 
 

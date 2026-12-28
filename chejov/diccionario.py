@@ -1,41 +1,52 @@
-"""Diccionario gallego de FreeLing: descarga con commit y suma fijos, y carga."""
+"""Diccionarios de FreeLing (gallego, castellano e inglés): descarga con commit y sumas fijos, y carga."""
 import hashlib
 import json
 import sys
 import urllib.request
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 COMMIT = "0bae6b7f6d1b405e67658895de54b59bfb3b6338"
-URL = "https://raw.githubusercontent.com/TALP-UPC/FreeLing/" + COMMIT + "/data/gl/dictionary/entries/"
-FICHEROS = ("adjs", "adv", "nouns", "other", "verbs")
+URL = "https://raw.githubusercontent.com/TALP-UPC/FreeLing/" + COMMIT + "/data/{}/dictionary/entries/{}"
+FICHEROS = {
+    "gl": ("adjs", "adv", "nouns", "other", "verbs"),
+    "es": ("MM.adj", "MM.adv", "MM.int", "MM.nom", "MM.tanc", "MM.vaux", "MM.verb"),
+    "en": ("adjs", "adv", "noms", "tanc", "verbs", "verbs.aux"),
+}
 DATOS = Path(__file__).resolve().parent.parent / "datos"
-SUMAS = DATOS / "gl.sha256.json"
+# Las etiquetas inglesas, pasadas a las que usan los otros dos: la primera letra es la clase y V?I, V?P, V?N la forma.
+PENN = {"NN": "NC", "NNS": "NC", "NP": "NP", "JJ": "AQ", "JJR": "AQ", "JJS": "AQ", "VB": "VMN", "VBP": "VMI", "VBZ": "VMI", "VBD": "VMI",
+        "VBG": "VMP", "VBN": "VMP", "MD": "VMI", "RB": "RG", "RBR": "RG", "RBS": "RG", "CC": "CC", "DT": "DA", "EX": "PP", "IN": "SP",
+        "TO": "SP", "RP": "SP", "POS": "SP", "PRP": "PP", "PRP$": "DP", "WDT": "PR", "WP": "PR", "WP$": "PR", "WRB": "PR", "UH": "I", "CD": "Z"}
 
 
 def suma(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
-def descargar() -> None:
-    (DATOS / "gl").mkdir(parents=True, exist_ok=True)
-    fijas = json.loads(SUMAS.read_text()) if SUMAS.exists() else None
-    nuevas = {}
-    for f in FICHEROS:
-        b = urllib.request.urlopen(URL + f, timeout=60).read()
-        nuevas[f] = suma(b)
-        if fijas and fijas[f] != nuevas[f]:
-            sys.exit(f"{f}: la suma no coincide con {SUMAS.name}")
-        (DATOS / "gl" / f).write_bytes(b)
+def descargar(idioma: str) -> None:
+    (DATOS / idioma).mkdir(parents=True, exist_ok=True)
+    sumas = DATOS / f"{idioma}.sha256.json"
+    fijas = json.loads(sumas.read_text()) if sumas.exists() else None
+    with ThreadPoolExecutor(6) as h:
+        bs = dict(zip(FICHEROS[idioma], h.map(lambda f: urllib.request.urlopen(URL.format(idioma, f), timeout=60).read(), FICHEROS[idioma])))
+    nuevas = {f: suma(b) for f, b in bs.items()}
+    if fijas and fijas != nuevas:
+        sys.exit(f"{idioma}: las sumas no coinciden con {sumas.name}")
+    for f, b in bs.items():
+        (DATOS / idioma / f).write_bytes(b)
     if not fijas:
-        SUMAS.write_text(json.dumps(nuevas, indent=1) + "\n")
+        sumas.write_text(json.dumps(nuevas, indent=1) + "\n", newline="\n")
 
 
-def cargar() -> dict:
+def cargar(idioma: str = "gl") -> dict:
     """forma -> conjunto de (lema, etiqueta). Falla si falta un fichero o ha cambiado."""
-    fijas = json.loads(SUMAS.read_text())
+    if not (DATOS / idioma).exists():
+        raise ValueError(f"falta el diccionario: py -3 -m chejov.diccionario {idioma}")
+    fijas = json.loads((DATOS / f"{idioma}.sha256.json").read_text())
     d: dict = {}
-    for f in FICHEROS:
-        b = (DATOS / "gl" / f).read_bytes()
+    for f in FICHEROS[idioma]:
+        b = (DATOS / idioma / f).read_bytes()
         if suma(b) != fijas[f]:
             raise ValueError(f"{f}: el diccionario ha cambiado")
         for n, linea in enumerate(b.decode("utf-8").splitlines(), 1):
@@ -45,9 +56,10 @@ def cargar() -> dict:
             if len(p) % 2 == 0:
                 raise ValueError(f"{f}:{n}: línea mal formada: {linea!r}")
             d.setdefault(p[0].lower(), set()).update(
-                (p[i].lower(), p[i + 1]) for i in range(1, len(p), 2))
+                (p[i].lower(), PENN[p[i + 1]] if idioma == "en" else p[i + 1]) for i in range(1, len(p), 2))
     return d
 
 
 if __name__ == "__main__":
-    descargar()
+    for x in sys.argv[1:] or FICHEROS:
+        descargar(x)
