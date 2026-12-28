@@ -1,9 +1,17 @@
 # chejov
 
-Comprueba, en un documento LaTeX en gallego, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov), y que cada afirmación se apoya en algo que se puede señalar. Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
+Comprueba, en un texto en gallego, castellano o inglés, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov), y que cada afirmación se apoya en algo que se puede señalar. Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
 
 ```
-py -3 -m chejov.diccionario                          # una vez: descarga el diccionario, con commit y SHA-256 fijos
+py -3 -m chejov.diccionario          # una vez: descarga los diccionarios, con commit y SHA-256 fijos
+py -3 -m chejov.revisar tesis.docx   # LaTeX, Word, Markdown, HTML, PDF o texto. Deja el informe en tesis-chejov/
+```
+
+Word, Markdown y HTML necesitan pandoc; los PDF, pdftotext. Un PDF se lee peor: no distingue títulos, tablas ni fórmulas.
+
+Paso a paso, para un LaTeX con sus propias reglas o con R dentro:
+
+```
 py -3 -m chejov.tecer doc.toml                       # solo con R: deja en tecido/ el texto con sus cifras, tablas y figuras
 py -3 -m chejov.clasificar doc.toml                  # opcional: página local para corregir lo detectado; guarda en decisiones.json
 py -3 -m chejov.comprobar doc.toml --informe informe.html --certificado cert.json
@@ -23,6 +31,7 @@ Los fallos salen como en un compilador, con su código (`CH01`…), la frase sub
 
 ```toml
 ficheros = ["cap1/capitulo.tex", "cap2/capitulo.tex"]
+idioma = "gl"                         # opcional: gl, es o en; si falta, se reconoce
 raices = ["cap2/capitulo.tex"]        # opcional: a dónde tiene que llevar todo (fichero o \label de sección)
 conclusiones = ["sec:conclusions"]    # opcional: aquí no se presenta nada nuevo
 
@@ -51,7 +60,7 @@ concepto = "bagging"
 motivo = "solo se menciona como antecedente"
 ```
 
-Python 3.12, sin dependencias de Python. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`). `datos/referencia/` dice en cuántos artículos de la Wikipedia sale cada palabra (recuento propio de una parte de cada volcado; texto original CC BY-SA 4.0).
+Python 3.12, sin dependencias de Python. Los diccionarios son los de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuyen aquí (`datos/gl/`, `datos/es/` y `datos/en/` están en `.gitignore`). `datos/referencia/` dice en cuántos artículos de la Wikipedia sale cada palabra (recuento propio de una parte de cada volcado; texto original CC BY-SA 4.0).
 
 ## Núcleo en Lean
 

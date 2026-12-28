@@ -7,18 +7,11 @@ import re
 from collections import Counter
 from dataclasses import dataclass, field
 
+from .idioma import GL, Idioma
+
 PALABRA = re.compile(r"[^\W\d_]\w*(?:(?:-|\\_)\w+)*|\d+-\d+")
-# Palabras que enlazan dentro de un sintagma (artículos, preposiciones y sus contracciones).
-ENLACE = set("""de do da dos das dun dunha duns dunhas con co coa cos coas cun cunha cuns cunhas en no
-na nos nas nun nunha nuns nunhas a o as os ao á aos ás por polo pola polos polas para e ou""".split())
-# Muy frecuentes que el diccionario da también como nombre («que», «non», «son»...).
-FUNCION = set("non son só xa pero é ser está están moi máis menos".split())
-ENCLITICO = "se nse lo la los las no na nos nas o a os as lle lles".split()
 CORTE = "\x00"  # frontera que ningún sintagma cruza
 NOTA = "\x01"  # relleno de los comentarios: ni corta el sintagma ni deja una línea en blanco
-DETER = set("""o a os as un unha uns unhas do da dos das no na nos nas ao á aos ás co coa cos coas polo
-pola dun dunha nun nunha cun cunha este esta ese esa cada de""".split())
-
 # Todo lo que no se lee está en estas listas y se cuenta en `tapado`; lo demás se lee.
 MATE = "equation align gather multline eqnarray displaymath math".split()
 SIN_PROSA = """label ref eqref autoref pageref cite url input include includegraphics rinline setlength vspace hspace
@@ -186,28 +179,28 @@ class Token:
 
 
 class Reconocedor:
-    def __init__(self, dic: dict):
-        self.d = dic
+    def __init__(self, dic: dict, idioma: Idioma = GL):
+        self.d, self.i = dic, idioma
 
     def clase(self, w: str, previa: str) -> str:
         b = w.lower()
-        if b in ENLACE:
+        if b in self.i.enlace:
             return "enlace"
         a = self.d.get(b)
-        if b in FUNCION or (a and any(t[0] in "CDPS" for _, t in a)):
+        if b in self.i.funcion or (a and any(t[0] in "CDPS" for _, t in a)):
             return "cerrada"  # conjunción, determinante, pronombre o preposición
         if a:
             if any(t[0] in "NA" or (t[0] == "V" and t[2:3] == "P") for _, t in a):
                 return "nominal"
             if all(t[0] != "V" for _, t in a):
-                return "adverbio" if b.endswith("mente") else "cerrada"
+                return "adverbio" if b.endswith(self.i.adverbio) else "cerrada"
             # Forma solo verbal: es nominal si lleva determinante delante o mayúsculas interiores.
-            return "nominal" if previa in DETER or re.search(r"\w[A-ZÁÉÍÓÚÑ]", w) else "verbo"
-        for m in (re.fullmatch(r"(.{3,}?)" + c, b) for c in ENCLITICO):
+            return "nominal" if previa in self.i.deter or re.search(r"\w[A-ZÁÉÍÓÚÑ]", w) else "verbo"
+        for m in (re.fullmatch(r"(.{3,}?)" + c, b) for c in self.i.encliticos):
             if not m:
                 continue
             raiz = m.group(1).translate(str.maketrans("áéíóú", "aeiou"))
-            if any(t[0] == "V" for c in (m.group(1), raiz, raiz + "r") for _, t in self.d.get(c, ())):
+            if any(t[0] == "V" for c in (m.group(1), raiz, raiz + self.i.infinitivo) for _, t in self.d.get(c, ())):
                 return "verbo"
         return "nominal"  # desconocida: siempre candidata
 

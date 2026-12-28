@@ -9,9 +9,7 @@ from pathlib import Path
 from threading import Lock
 
 from .conceptos import ancla, apariciones, cargar_decisiones, fichas, guardar_decisiones, presentado, propuesta, terminos, validar
-from .diccionario import cargar
 from .documento import Documento, ErrorEntrada
-from .reconocer import Reconocedor
 
 PAGINA = Path(__file__).with_name("clasificar.html")
 
@@ -23,7 +21,7 @@ class Conflicto(Exception):
 class Sesion:
     def __init__(self, documento: Path, decisiones: Path):
         self.documento, self.decisiones, self.cerrojo = documento, decisiones, Lock()
-        self.doc = Documento.abrir(documento, Reconocedor(cargar()))
+        self.doc = Documento.abrir(documento)
         self.fichas = fichas(self.doc)
         self.rutas = [documento.parent / n for n in self.doc.conf["ficheros"] + self.doc.conf.get("tecido", {}).get("depende", [])]
         self.texto = self.sellos()

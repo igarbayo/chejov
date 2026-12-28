@@ -18,6 +18,8 @@ Un `$` sin pareja, una llave sin cerrar una fórmula con una línea en blanco o 
 
 **No se garantiza:** que el diccionario acierte (un nombre que solo conste como verbo, sin determinante en todo el texto, va a `descartado.tsv`), ni que se lean bien macros que no están en la lista de `reconocer.py`.
 
+**Lenguas y formatos.** Lo que depende de la lengua está en `idioma.py` (gallego, castellano e inglés) y el resto no la conoce. `revisar` pasa Word, Markdown, HTML, PDF o texto a un LaTeX sencillo; lo que no se puede leer (código, la bibliografía de un PDF) sale en el informe. Solo el gallego está medido contra etiquetas; castellano e inglés tienen pruebas y se han pasado sobre documentos reales, pero no hay una medida de su acierto.
+
 ## 2. Decidir
 
 **Solo (por defecto).** Un concepto es lo que el texto trata como tal, y cada uno lleva sus pruebas:
@@ -68,7 +70,7 @@ Una afirmación es una oración con un verbo en forma personal que dice cómo es
 
 Fundada es la que llega a una prueba siguiendo los enlaces. Es el mismo menor punto fijo que `llegar`, así que lo comprueba el mismo teorema de Lean. Las cifras escritas a mano que no salen en ninguna tabla ni figura se señalan.
 
-Medido con 70 oraciones de la memoria etiquetadas antes de escribir las reglas: a la primera, encontró 36 de las 37 afirmaciones y marcó 17 de más. Tras corregir lo que enseñó esa muestra, 37 y 7, pero ya no es una medida limpia. No dice si la prueba demuestra lo que se afirma. Solo gallego.
+Medido con 70 oraciones de la memoria etiquetadas antes de escribir las reglas: a la primera, encontró 36 de las 37 afirmaciones y marcó 17 de más. Tras corregir lo que enseñó esa muestra, 37 y 7, pero ya no es una medida limpia. No dice si la prueba demuestra lo que se afirma.
 
 ## 4. Verificar
 

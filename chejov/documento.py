@@ -7,6 +7,8 @@ from bisect import bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from .diccionario import cargar
+from .idioma import IDIOMAS, reconocer
 from .reconocer import NOTA, Reconocedor, cerrar_llave, lectura
 from .simbolos import clave as clave_simbolo
 from .simbolos import Pieza, como_clave, piezas
@@ -18,7 +20,7 @@ LABEL = re.compile(r"\\label\{([^{}]*)\}")
 DESTACA = re.compile(r"\\(?:emph|textbf|textit)(?=\{)")
 DEFINICION = re.compile(r"\\begin\{definition\}.*?\\end\{definition\}", re.S)
 VERBO_DEF = re.compile(r"\b(?:denom[ií]n\w*|ch[aá]m[ae]\w*|dise|d[ií]se(?:lle)?|def[ií]n\w*|ent[eé]nde\w*|"
-                       r"coñ[eé]ce\w*|se denomina\w*|se llama\w*|se define\w*|is called|is defined)\b", re.I)
+                       r"coñ[eé]ce\w*|se denomina\w*|se llama\w*|se define\w*|(?:is|are) (?:called|defined|known as))\b", re.I)
 
 
 class ErrorEntrada(Exception):
@@ -116,7 +118,7 @@ def _leer(nombre: str, tex: str, r: Reconocedor, fuera) -> Fichero:
 
 class Documento:
     def __init__(self, ficheros: list[Fichero], r: Reconocedor, conf: dict | None = None):
-        self.fs, self.r, self.conf = ficheros, r, conf or {}
+        self.fs, self.r, self.l, self.conf = ficheros, r, r.i, conf or {}
         # Lo que es nombre en un capítulo lo es en todos.
         nombres = {t.texto.lower() for f in ficheros for t in f.tokens if t.clase == "nominal"}
         for f in ficheros:
@@ -135,9 +137,15 @@ class Documento:
         self._lemas: dict = {}
 
     @classmethod
-    def abrir(cls, ruta: Path, r: Reconocedor) -> "Documento":
+    def abrir(cls, ruta: Path, r: Reconocedor | None = None) -> "Documento":
+        """Sin reconocedor, el de la lengua del documento: la que diga doc.toml o, si calla, la que se reconozca."""
         conf = tomllib.loads(ruta.read_text(encoding="utf-8"))
-        sobra = set(conf) - {"ficheros", "raices", "conclusiones", "regla", "excepcion", "tecido", "fuera", "fundada"}
+        if r is None and conf.get("ficheros"):
+            cual = conf.get("idioma") or reconocer("\n".join((ruta.parent / n).read_text(encoding="utf-8") for n in conf["ficheros"]))
+            if cual not in IDIOMAS:
+                raise ErrorEntrada(f"no sé en qué lengua está: pon idioma = \"gl\", \"es\" o \"en\" en {ruta.name}")
+            r = Reconocedor(cargar(cual), IDIOMAS[cual])
+        sobra = set(conf) - {"ficheros", "raices", "conclusiones", "regla", "excepcion", "tecido", "fuera", "fundada", "idioma"}
         if sobra or not conf.get("ficheros"):
             raise ErrorEntrada(f"{ruta.name}: claves desconocidas {sorted(sobra)}" if sobra else "faltan ficheros")
         fs, orixe, d = [], None, ruta.parent

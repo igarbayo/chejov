@@ -10,9 +10,7 @@ from .afirmaciones import oraciones, para_lean
 from .automatico import completar
 from .comprobar import analizar, avisado, en, zonas
 from .conceptos import cargar_decisiones
-from .diccionario import cargar
 from .documento import Documento, ErrorEntrada
-from .reconocer import Reconocedor
 
 FUENTE = Path(__file__).resolve().parent.parent / "nucleo" / "Chejov.lean"
 
@@ -52,7 +50,7 @@ def main() -> int:
     a.add_argument("--lean", default="lean", help="ruta de lean")
     x = a.parse_args()
     try:
-        doc = Documento.abrir(x.documento, Reconocedor(cargar()))
+        doc = Documento.abrir(x.documento)
         doc.conf.pop("excepcion", None)  # se comparan los veredictos antes de perdonar nada
         d = cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json"))
         d, pistas, _ = completar(doc, d)
