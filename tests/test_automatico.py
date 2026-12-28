@@ -1,6 +1,6 @@
 import unittest
 
-from chejov.automatico import completar, detectar
+from chejov.automatico import c_value, completar, detectar
 from chejov.comprobar import analizar
 from chejov.conceptos import vacias
 from chejov.verificar import repasar
@@ -70,6 +70,15 @@ class Automatico(unittest.TestCase):
     def test_formula_explicada_en_su_parrafo(self):
         self.assertNotIn(("orden", "$J$"), fallos("Vale $2+J$, con $J$ a suma dos pesos.\n\nVale $J$."))
         self.assertIn(("orden", "$J$"), fallos("Vale $2+J$.\n\nUsamos $3+J$, con $J$ a suma dos pesos.\n\nVale $J$."))
+
+    def test_orden_de_los_avisos(self):
+        v = c_value({("a",): 5, ("a", "b"): 4, ("a", "b", "c"): 3, ("d",): 5, ("e", "a"): 1})
+        self.assertAlmostEqual(v[("d",)], 5)
+        self.assertAlmostEqual(v[("a",)], 5 - (4 + 3) / 2)       # lo que sale una vez no resta
+        self.assertAlmostEqual(v[("a", "b", "c")], 6)
+        self.assertEqual(max(v, key=v.get), ("a", "b", "c"))
+        r = detectar(abrir("O $x$ e o $x$ e o $y$ son fixos."))[0]
+        self.assertEqual({p.texto: p.peso for p in r if p.texto[0] == "$"}, {"$x$": 2, "$y$": 1})
 
     def test_manda_la_persona(self):
         d = vacias()

@@ -123,7 +123,7 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
             continue
         if g == "sin-presentar":
             x = r["candidatos"]
-            fs = sorted(fs, key=lambda f: (-x[f["concepto"]]["fuerza"], f["concepto"]))
+            fs = sorted(fs, key=lambda f: (-x[f["concepto"]]["peso"], f["concepto"]))
             filas = [f"<tr><td>{e(f['concepto'])}<td class=n>{len(f['lugares'])}<td>{e(f['lugares'][0])}<td>{e('; '.join(x[f['concepto']]['pruebas']))}" for f in fs]
             cab = "<table><tr><th>Expresión<th class=n>Usos<th>Primera vez<th>Por qué parece un concepto"
             o.append(cab + "".join(filas[:40]) + "</table>")
