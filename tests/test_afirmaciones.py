@@ -28,6 +28,14 @@ class Afirmaciones(unittest.TestCase):
                      ("Unha táboa de valores.", "sin verbo"), ("\\pendente{O bagging reduce a varianza.}", "nota")):
             self.assertEqual(uno(t)[0], c, t)
 
+    def test_habla_do_texto_e_afirma(self):
+        for t, c in (("Este traballo demostra que o bagging reduce a varianza.", "afirmación"), ("Neste capítulo obsérvase que o erro baixa.", "afirmación"),
+                     ("Neste capítulo preséntanse os resultados.", "del texto"), ("Calculamos o erro.", "paso"), ("Vemos que o erro baixa.", "afirmación"),
+                     ("Adestraranse os modelos.", "paso"), ("Asumimos que a mostra é aleatoria.", "supuesto"), ("A distancia pódese medir.", "afirmación"),
+                     ("Figura 4.4: Clasificación que reduce a varianza.", "sin verbo"), ("Zona na que o erro baixa.", "sin verbo"),
+                     ("O que importa é a varianza.", "afirmación")):
+            self.assertEqual(uno(t)[0], c, t)
+
     def test_sin_nada(self):
         self.assertEqual(uno("O bagging é mellor."), ("afirmación", "sin fundar"))
         self.assertEqual(uno("O bagging mellora, é dicir, gaña.\n\nO \\emph{bagging} é mellor."), ("afirmación", "sin fundar"))

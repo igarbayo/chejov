@@ -38,6 +38,8 @@ class Lenguas(unittest.TestCase):
         for k, t, c, e in (("es", "El bagging es mejor.", "afirmación", "sin fundar"), ("en", "Bagging is better.", "afirmación", "sin fundar"),
                            ("es", "El bagging es mejor (Breiman, 2001).", "afirmación", "fundada"), ("en", "Bagging is better [12, 14].", "afirmación", "fundada"),
                            ("es", "Está en el intervalo [1, 2].", "afirmación", "sin fundar"),
+                           ("en", "This study shows that bagging is better.", "afirmación", "sin fundar"),
+                           ("es", "Este trabajo demuestra que el bagging es mejor.", "afirmación", "sin fundar"),
                            ("es", "Se usa validación cruzada.", "paso", ""), ("en", "We use the bootstrap.", "paso", ""),
                            ("en", "This paper studies bagging.", "del texto", ""), ("es", "¿Es mejor el bagging?", "pregunta", ""),
                            ("en", "Bagging is called an ensemble.", "definición", ""), ("en", "Assume that the sample is random.", "supuesto", "")):
