@@ -21,6 +21,8 @@ py -3 -m chejov.simbolos cap1.tex cap2.tex           # símbolos de las fórmula
 py -3 -m unittest discover -s tests -t .
 ```
 
+El informe dice también de qué depende todo: qué afirmaciones se quedan sin nada si una cita, tabla o figura no vale.
+
 Con `--estricto`, `comprobar` no detecta nada solo y exige que todo esté clasificado a mano.
 
 Los fallos salen como en un compilador, con su código (`CH01`…), la frase subrayada y qué hacer. `--todo` enseña también cada aviso.
