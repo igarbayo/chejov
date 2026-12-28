@@ -6,6 +6,7 @@
 
 Ninguna palabra se pierde: lo que no llega a B queda en `resto`, con su puntuación.
 """
+import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
@@ -27,6 +28,7 @@ class Pista:
     pruebas: list = field(default_factory=list)  # por qué, en palabras
     intro: tuple | None = None                   # aparición donde se presenta
     fuerza: float = 0.0
+    peso: float = 0.0                            # C-value: para ordenar los avisos
 
 
 class Rareza:
@@ -147,6 +149,18 @@ def siglas(doc: Documento) -> dict[tuple, tuple]:
     return r
 
 
+def c_value(veces: dict[tuple, int]) -> dict[tuple, float]:
+    """Usos de cada expresión, menos la media de los de las más largas que la llevan dentro, por el logaritmo de su tamaño.
+
+    Es la medida de Frantzi, Ananiadou y Mima (2000), con log2(n + 1) para que las palabras sueltas también cuenten."""
+    dentro = defaultdict(list)
+    for k, n in veces.items():
+        if n > 1:
+            for s in {k[a:b] for a in range(len(k)) for b in range(a + 1, len(k) + 1)} - {k}:
+                dentro[s].append(n)
+    return {k: math.log2(len(k) + 1) * (n - (sum(dentro[k]) / len(dentro[k]) if k in dentro else 0)) for k, n in veces.items()}
+
+
 def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
     """(pistas, resto con su puntuación), en orden de lectura."""
     raro, todos, l = Rareza(doc), compuestos(doc), doc.l
@@ -202,6 +216,9 @@ def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
     r = {k: p for k, p in r.items() if p.grado == "A" or k not in largos or veces[k] > max(
         veces[g] for g in r if len(g) > len(k) and any(g[i:i + len(k)] == k for i in range(len(g))))}
 
+    pesos = c_value(veces)
+    for k, p in r.items():
+        p.peso = pesos[k]
     vistos: dict = {}
     for i, f in enumerate(doc.fs):
         for ps in f.formulas:
@@ -209,8 +226,9 @@ def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
                 if p.simbolo and como_clave(p) not in SABIDO:
                     c = como_clave(p)
                     v = vistos.setdefault(c, Pista(c, "B", ["símbolo"], None, 1.0))
+                    v.peso += 1
                     if v.grado == "B" and (q := acto_simbolo(doc, i, ps, k)):
-                        vistos[c] = Pista(c, "A", [q], (i, p.ini, p.fin), 1.0)
+                        vistos[c] = Pista(c, "A", [q], (i, p.ini, p.fin), 1.0, v.peso)
     return [*r.values(), *vistos.values()], sorted(resto, key=lambda z: (-z[1], z[0]))
 
 

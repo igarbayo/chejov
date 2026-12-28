@@ -6,7 +6,7 @@ from .documento import Documento
 # regla -> (código, título, qué hacer). Los códigos no cambian nunca: se citan en excepciones y en conversaciones.
 REGLAS = {
     "orden": ("CH01", "Se usa antes de presentarse", "Preséntalo antes, o remite con \\ref a la sección donde se presenta."),
-    "sin-presentar": ("CH02", "Se usa y no se presenta", "Dilo con una frase la primera vez, o márcalo como ya conocido. De más propio de este texto a menos."),
+    "sin-presentar": ("CH02", "Se usa y no se presenta", "Dilo con una frase la primera vez, o márcalo como ya conocido. Primero las que más se repiten por su cuenta, que suelen ser las que más importan."),
     "retomar": ("CH03", "Se presenta y no se retoma", "Úsalo más adelante, o quítalo."),
     "llegar": ("CH04", "No lleva a ninguna parte", "Ni se usa en las raíces ni ayuda a presentar algo que se use en ellas."),
     "nuevo-al-final": ("CH05", "Nuevo en las conclusiones", "Preséntalo antes."),

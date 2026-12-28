@@ -152,7 +152,7 @@ def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
                               "presentado": ap[c].index(intro[c]), "confirmado": conf[c],
                               "pruebas": pistas[c].pruebas if c in pistas else ["lo dice la persona"]} for c in intro},
             "candidatos": {c: {"apariciones": [[doc.fs[i].nombre, a, b, doc.fs[i].tex[a:b]] for i, a, b in ap[c]],
-                               "fuerza": round(p.fuerza, 3), "pruebas": p.pruebas} for c, p in candidatos.items()},
+                               "fuerza": round(p.fuerza, 3), "peso": round(p.peso, 3), "pruebas": p.pruebas} for c, p in candidatos.items()},
             "oraciones": [ficha(doc, o) for o in os], "sosten": sosten(doc, os)}
 
 
