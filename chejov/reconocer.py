@@ -13,6 +13,7 @@ ENLACE = set("""de do da dos das dun dunha duns dunhas con co coa cos coas cun c
 na nos nas nun nunha nuns nunhas a o as os ao á aos ás por polo pola polos polas para e ou""".split())
 # Muy frecuentes que el diccionario da también como nombre («que», «non», «son»...).
 FUNCION = set("non son só xa pero é ser está están moi máis menos".split())
+ENCLITICO = "se nse lo la los las no na nos nas o a os as lle lles".split()
 CORTE = "\x00"  # frontera que ningún sintagma cruza
 NOTA = "\x01"  # relleno de los comentarios: ni corta el sintagma ni deja una línea en blanco
 DETER = set("""o a os as un unha uns unhas do da dos das no na nos nas ao á aos ás co coa cos coas polo
@@ -202,8 +203,9 @@ class Reconocedor:
                 return "adverbio" if b.endswith("mente") else "cerrada"
             # Forma solo verbal: es nominal si lleva determinante delante o mayúsculas interiores.
             return "nominal" if previa in DETER or re.search(r"\w[A-ZÁÉÍÓÚÑ]", w) else "verbo"
-        m = re.fullmatch(r"(.+?)(se|lo|la|los|las)", b)
-        if m:
+        for m in (re.fullmatch(r"(.{3,}?)" + c, b) for c in ENCLITICO):
+            if not m:
+                continue
             raiz = m.group(1).translate(str.maketrans("áéíóú", "aeiou"))
             if any(t[0] == "V" for c in (m.group(1), raiz, raiz + "r") for _, t in self.d.get(c, ())):
                 return "verbo"

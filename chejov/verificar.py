@@ -163,7 +163,8 @@ def repasar(cert: dict, textos: dict[str, str], fuera: dict | None = None) -> tu
     salvo = {(r, c) for r, c in cert["excepciones"]}
     fallos = {(f["regla"], f["concepto"]) for f in cert["fallos"]}
     # En una fórmula manda el símbolo más largo de la lista: su principio está cogido.
-    cogidas = {(y[0], y[1]) for x in cert["conceptos"].values() for y in x["apariciones"]}
+    cogidas = {(y[0], y[1]) for g in ("conceptos", "candidatos")
+               for x in cert.get(g, {}).values() for y in x["apariciones"]}
 
     def parrafos(x, y) -> bool:
         """Hay cambio de párrafo entre dos posiciones."""
@@ -189,6 +190,9 @@ def repasar(cert: dict, textos: dict[str, str], fuera: dict | None = None) -> tu
             pat = re.compile(r"(?<![\w\\-])" + r"\s+".join(map(re.escape, s.split())) + r"(?![\w-])", re.I)
             for f, t in textos.items():
                 for m in pat.finditer(t):
+                    # Una letra suelta solo es el símbolo en una figura («n = 500»); en «kg/m» es otra cosa.
+                    if len(s) == 1 and t.rfind("\\begin{textofigura}", 0, m.start()) <= t.rfind("\\end{textofigura}", 0, m.start()):
+                        continue
                     if (f, m.start()) not in tengo:
                         if zs[f][0][m.start()] == TEXTO:
                             mal.append(f"{c}: falta la aparición de {f}:{t.count(chr(10), 0, m.start()) + 1}")
@@ -204,6 +208,7 @@ def repasar(cert: dict, textos: dict[str, str], fuera: dict | None = None) -> tu
         q = ap[x["presentado"]]
         prosa = [y for y in ap if not zs[y[0]][1][y[1]]]
         antes = [y for y in prosa if ap.index(y) < x["presentado"]]
+        antes = [y for y in antes if y not in en_mate or parrafos(y, q)]  # «minimízase $R$, onde $R$ é…» vale
         sin_remitir = [y for y in antes if not re.search(
             r"\\(?:eqref|autoref|[cC]ref|ref)\{", re.split(r"\n[ \t]*\n", textos[y[0]][y[1]:])[0]
             + re.split(r"\n[ \t]*\n", textos[y[0]][:y[1]])[-1])]

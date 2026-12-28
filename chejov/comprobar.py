@@ -4,6 +4,7 @@ import json
 import sys
 from pathlib import Path
 
+from .automatico import completar
 from .conceptos import apariciones, cargar_decisiones, presentado, terminos
 from .diccionario import cargar
 from .documento import Documento, ErrorEntrada
@@ -33,8 +34,10 @@ def en(x: tuple, zs: list) -> bool:
 
 
 def avisado(doc: Documento, x: tuple, intro: tuple) -> bool:
-    """La oración remite con \\ref a la sección donde se presenta."""
+    """La oración remite con \\ref a la sección donde se presenta, o es una fórmula que se explica en su mismo párrafo."""
     f = doc.fs[x[0]]
+    if f.zona(x[1]) == "fórmula" and en(intro, [(x[0], *f.tramo(f.parrafos, x[1]))]):
+        return True
     a, b = f.tramo(f.oraciones, x[1])
     for p, e in f.refs:
         if a <= p < b and e in doc.etiquetas:
@@ -44,8 +47,8 @@ def avisado(doc: Documento, x: tuple, intro: tuple) -> bool:
     return False
 
 
-def analizar(doc: Documento, d: dict) -> dict:
-    """Hechos y fallos. Todo en orden fijo."""
+def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
+    """Hechos y fallos, todo en orden fijo. Sin pistas automáticas, todo tiene que estar clasificado a mano."""
     fallos = []
 
     def fallo(regla, nivel, concepto, lugares, texto):
@@ -55,7 +58,7 @@ def analizar(doc: Documento, d: dict) -> dict:
     for k, i, a, _ in doc.por_decidir():
         vistas.setdefault(k, (i, a))
     for l, x in sorted(vistas.items(), key=lambda z: z[1]):
-        if l not in pal:
+        if l not in pal and pistas is None:
             fallo("sin-decidir", BLOQUEA, l, [doc.donde(*x)], "sin clasificar")
     ts = terminos(d)
     en_terminos = {l for fs in ts.values() for t in fs for l in doc.clave(t)}
@@ -63,18 +66,29 @@ def analizar(doc: Documento, d: dict) -> dict:
         fallo("sin-decidir", BLOQUEA, l, [doc.donde(*vistas[l])], "marcada como concepto, pero ningún concepto la usa")
 
     ap, intro, conf = apariciones(doc, ts), {}, {}
+    pistas = pistas or {}
+    candidatos = {c: p for c, p in pistas.items() if p.grado == "B"}
+    for c, p in candidatos.items():
+        usos = [x for x in ap[c] if not doc.fs[x[0]].en_titulo(x[1])]
+        if usos:
+            fallo("sin-presentar", AVISA, c, [doc.donde(*x[:2]) for x in usos],
+                  f"se usa {len(usos)} {'vez' if len(usos) == 1 else 'veces'} y no se presenta en ningún sitio")
     for c in ts:
+        if c in candidatos:
+            continue
         if not ap[c]:
             fallo("no-aparece", AVISA, c, [], "está en la lista, pero no en el texto")
             continue
         intro[c], conf[c] = presentado(doc, c, d["conceptos"][c], ap[c])
+        if c in pistas and not conf[c] and pistas[c].intro in ap[c]:
+            intro[c] = pistas[c].intro
     parrafo = {c: (x[0], *doc.fs[x[0]].tramo(doc.fs[x[0]].parrafos, x[1])) for c, x in intro.items()}
     texto = {c: [x for x in ap[c] if not doc.fs[x[0]].en_titulo(x[1])] for c in intro}  # los títulos no cuentan
 
     for c, x in intro.items():
         antes = [y for y in texto[c] if y < x and not avisado(doc, y, x)]
         if antes:
-            fallo("orden", BLOQUEA, c, [doc.donde(*y[:2]) for y in antes] + [doc.donde(*x[:2])],
+            fallo("orden", AVISA if c in pistas and c[0] == "$" else BLOQUEA, c, [doc.donde(*y[:2]) for y in antes] + [doc.donde(*x[:2])],
                   f"se usa {len(antes)} {'vez' if len(antes) == 1 else 'veces'} antes de presentarse (en el último lugar)")
             fallos[-1]["usos"] = [ap[c].index(y) for y in antes]
         if not any(y > x and not en(y, [parrafo[c]]) for y in texto[c]):
@@ -127,7 +141,10 @@ def analizar(doc: Documento, d: dict) -> dict:
                            "texto": f"la excepción a «{r}» ya no hace falta"})
     return {"huella": doc.huella(), "fallos": quedan, "caminos": caminos, "excepciones": sorted(map(list, exc)),
             "conceptos": {c: {"formas": ts[c], "apariciones": [[doc.fs[i].nombre, a, b, doc.fs[i].tex[a:b]] for i, a, b in ap[c]],
-                              "presentado": ap[c].index(intro[c]), "confirmado": conf[c]} for c in intro}}
+                              "presentado": ap[c].index(intro[c]), "confirmado": conf[c],
+                              "pruebas": pistas[c].pruebas if c in pistas else ["lo dice la persona"]} for c in intro},
+            "candidatos": {c: {"apariciones": [[doc.fs[i].nombre, a, b, doc.fs[i].tex[a:b]] for i, a, b in ap[c]],
+                               "fuerza": round(p.fuerza, 3), "pruebas": p.pruebas} for c, p in candidatos.items()}}
 
 
 def main() -> int:
@@ -135,13 +152,18 @@ def main() -> int:
     a.add_argument("documento", type=Path)
     a.add_argument("--decisiones", type=Path, help="por defecto, decisiones.json junto al documento")
     a.add_argument("--certificado", type=Path)
+    a.add_argument("--estricto", action="store_true", help="sin detección automática: todo tiene que estar clasificado")
     a.add_argument("--informe", type=Path, help="informe en HTML con todo lo que está mal")
     a.add_argument("--nota", default="", help="aviso que encabeza el informe")
     x = a.parse_args()
     try:
         doc = Documento.abrir(x.documento, Reconocedor(cargar()))
         d = cargar_decisiones(x.decisiones or x.documento.with_name("decisiones.json"))
-        r = analizar(doc, d)
+        pistas = None
+        if not x.estricto:
+            d, pistas, resto = completar(doc, d)
+        r = analizar(doc, d, pistas)
+        r["resto"] = [] if x.estricto else [[t, round(v, 3)] for t, v in resto]
         if x.informe:
             x.informe.write_text(informe(doc, d, r, x.nota), encoding="utf-8", newline="\n")
     except (ErrorEntrada, OSError, ValueError) as e:
@@ -150,10 +172,13 @@ def main() -> int:
     if x.certificado:
         x.certificado.write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
     sin = [f for f in r["fallos"] if f["regla"] == "sin-decidir"]
-    for f in [f for f in r["fallos"] if f not in sin] + sin[:10]:
+    raros = [f for f in r["fallos"] if f["regla"] == "sin-presentar"]
+    for f in [f for f in r["fallos"] if f not in sin and f not in raros] + sin[:10]:
         print(f"{f['nivel']:8}{f['regla']:16}{f['concepto']}: {f['texto']}  [{', '.join(f['lugares'][:4])}]")
     if len(sin) > 10:
         print(f"... y {len(sin) - 10} más sin clasificar")
+    if raros:
+        print(f"{len(raros)} expresiones se usan y no se presentan (en el informe)")
     n = sum(f["nivel"] == BLOQUEA for f in r["fallos"])
     p = sum(not c["confirmado"] for c in r["conceptos"].values())
     print(f"{len(r['conceptos'])} conceptos ({p} con el lugar de presentación sin confirmar); "

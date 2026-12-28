@@ -1,17 +1,19 @@
 # chejov
 
-Comprueba, en un documento LaTeX en gallego, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov). Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
+Comprueba, en un documento LaTeX en gallego, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov). Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
 
 ```
 py -3 -m chejov.diccionario                          # una vez: descarga el diccionario, con commit y SHA-256 fijos
 py -3 -m chejov.tecer doc.toml                       # solo con R: deja en tecido/ el texto con sus cifras, tablas y figuras
-py -3 -m chejov.clasificar doc.toml                  # página local para clasificar; guarda en decisiones.json
+py -3 -m chejov.clasificar doc.toml                  # opcional: página local para corregir lo detectado; guarda en decisiones.json
 py -3 -m chejov.comprobar doc.toml --informe informe.html --certificado cert.json
 py -3 -m chejov.verificar doc.toml cert.json         # repasa el certificado sin usar el resto del programa
 py -3 -m chejov.lista cap1.tex cap2.tex --salida local/doc   # lo mismo en tablas, con lo descartado
 py -3 -m chejov.simbolos cap1.tex cap2.tex           # símbolos de las fórmulas (solo lista)
 py -3 -m unittest discover -s tests -t .
 ```
+
+Con `--estricto`, `comprobar` no detecta nada solo y exige que todo esté clasificado a mano.
 
 `comprobar` sale con 0 si va bien, 1 si hay fallos que bloquean y 2 si algo no se puede leer.
 
@@ -43,7 +45,7 @@ concepto = "bagging"
 motivo = "solo se menciona como antecedente"
 ```
 
-Python 3.12, sin dependencias de Python. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`).
+Python 3.12, sin dependencias de Python. El diccionario es el de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuye aquí (`datos/gl/` está en `.gitignore`). `datos/referencia/` dice en cuántos artículos de la Wikipedia sale cada palabra (recuento propio de una parte de cada volcado; texto original CC BY-SA 4.0).
 
 ## Núcleo en Lean
 
