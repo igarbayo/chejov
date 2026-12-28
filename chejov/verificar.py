@@ -240,6 +240,32 @@ def repasar(cert: dict, textos: dict[str, str], fuera: dict | None = None) -> tu
             mal.append(f"{donde} lleva una cita y el certificado dice que no está fundada")
         elif any(os[j]["estado"] == "fundada" for j, _ in x["de"]):
             mal.append(f"{donde} hereda de algo fundado y el certificado no lo dice")
+    # De qué depende cada una: se quita la prueba, se vuelve a recorrer y tienen que caer justo esas.
+    def lleva(x, p):
+        i = orden[x["fichero"]]
+        for f, q, s, a, _ in x["apoyos"]:
+            m = re.match(r"\\\w+(?:\[[^\]]*\])?\{([^{}]*)\}", s)
+            con = m and (q == "cita" or "ref" in m[0])
+            if f == "fuerte" and p not in ([k.strip() for k in m[1].split(",")] if con else [" ".join(s.split()) if not m and q in ("cita", "tabla", "figura") else f"{i}:{a}"]):
+                return True
+            if f == "fuerte" and con and len({k.strip() for k in m[1].split(",")}) > 1:
+                return True
+        return False
+    orden = {n: i for i, n in enumerate(textos)}
+    hijos: dict = {}
+    for k, x in enumerate(os):
+        for j, _ in x["de"]:
+            hijos.setdefault(j, []).append(k)
+    for p, ks in cert.get("sosten", {}).items():
+        cola = [k for k, x in enumerate(os) if lleva(x, p)]
+        vivas = set(cola)
+        while cola:
+            for k in hijos.get(cola.pop(), []):
+                if k not in vivas:
+                    vivas.add(k)
+                    cola.append(k)
+        if ks != [k for k, x in enumerate(os) if x["clase"] == "afirmación" and x["estado"] == "fundada" and k not in vivas]:
+            mal.append(f"lo que cae sin «{p}» no es lo que dice el certificado")
     return mal, otras
 
 

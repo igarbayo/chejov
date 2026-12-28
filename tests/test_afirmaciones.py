@@ -1,6 +1,6 @@
 import unittest
 
-from chejov.afirmaciones import numero, oraciones
+from chejov.afirmaciones import numero, oraciones, sosten
 from chejov.comprobar import analizar
 from chejov.conceptos import vacias
 from chejov.documento import ErrorEntrada
@@ -60,6 +60,17 @@ class Afirmaciones(unittest.TestCase):
         self.assertEqual(uno("A rede é peor. Por iso o bagging é mellor.")[1], "sin fundar")
         t = "A rede é peor por dous motivos \\cite{ESL}:\\begin{itemize}\\item O custo é maior.\\item A escala é importante.\\end{itemize}"
         self.assertEqual(leer(t), [("afirmación", "fundada")] * 3)
+
+    def test_sosten(self):
+        t = ("A rede é peor \\cite{ESL}. Por iso o bagging é mellor.\n\nO erro é maior \\cite[p.~3]{ESL}.\n\n"
+             "O custo é menor \\cite{ESL,RAM}.\n\nA escala é importante \\cite{RAM}. Isto é relevante \\cite{ESL}.\n\nO modelo é bo.")
+        doc = abrir(t)
+        self.assertEqual(sosten(doc, oraciones(doc)), {"ESL": [0, 1, 2], "RAM": [4]})
+        r = analizar(doc, vacias(), {})
+        textos = {f.nombre: f.tex for f in doc.fs}
+        self.assertEqual(repasar(r, textos)[0], [])
+        for malo in ({"ESL": [0, 1]}, {"ESL": [0, 1, 2, 3]}):
+            self.assertTrue(repasar({**r, "sosten": malo}, textos)[0])
 
     def test_persona(self):
         t = "O bagging é mellor. Isto é importante."

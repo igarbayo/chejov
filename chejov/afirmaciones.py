@@ -237,6 +237,37 @@ def fijar(r: list[Oracion]) -> None:
                 cola.append(k)
 
 
+def pruebas(doc: Documento, o: Oracion) -> set[str]:
+    """Las pruebas fuertes de una oración, con el nombre que comparten todas las que usan la misma: la clave de la cita o la etiqueta."""
+    r = set()
+    for a, q, x, y in o.apoyos:
+        s = doc.fs[o.i].tex[x:y]
+        if a != FUERTE:
+            continue
+        if m := re.match(r"\\\w+(?:\[[^\]]*\])?\{([^{}]*)\}", s):
+            r |= {k.strip() for k in m[1].split(",")} if q == "cita" or "ref" in m[0] else {f"{o.i}:{x}"}
+        else:
+            r.add(" ".join(s.split()) if q in ("cita", "tabla", "figura") else f"{o.i}:{x}")
+    return r
+
+
+def sosten(doc: Documento, r: list[Oracion]) -> dict[str, list[int]]:
+    """prueba -> afirmaciones que se quedan sin nada si esa prueba cae. Son sus dominadores: todo camino pasa por ella."""
+    llegan = [pruebas(doc, o) for o in r]
+    cambia = True
+    while cambia:  # cada oración junta las pruebas de aquellas de las que hereda
+        cambia = False
+        for k, o in enumerate(r):
+            n = llegan[k].union(*(llegan[j] for j, _ in o.de))
+            cambia |= n != llegan[k]
+            llegan[k] = n
+    d = defaultdict(list)
+    for k, o in enumerate(r):
+        if o.clase == "afirmación" and len(llegan[k]) == 1:
+            d[next(iter(llegan[k]))].append(k)
+    return dict(sorted(d.items(), key=lambda x: (-len(x[1]), x[0])))
+
+
 def flojas(doc: Documento, r: list[Oracion]) -> None:
     """Sin prueba, pero con alguna pista: una razón, una fórmula, otra sección o una cita en el mismo párrafo."""
     par = lambda o: (o.i, doc.fs[o.i].tramo(doc.fs[o.i].parrafos, o.ini)[0])

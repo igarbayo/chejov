@@ -169,6 +169,13 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
             fin = next(q + (f" {t}" if t.startswith("\\") else "") for f, q, t, *_ in r["oraciones"][x["camino"][-1]]["apoyos"] if f == "fuerte")
             o.append(f"<blockquote>{e(limpia(x['cita']))}<small>{e(doc.donde(ind[x['fichero']], x['ini']))} · {e(' → '.join([*pasos, fin]))}</small></blockquote>")
         o.append("</details><table>")
+    if solas := [(p, ks) for p, ks in r["sosten"].items() if len(ks) > 1]:
+        fila = lambda k: (x := r["oraciones"][k]) and f"<li>{e(limpia(x['cita'])[:160])} <small>{e(doc.donde(ind[x['fichero']], x['ini']))}</small>"
+        o.append(f"</table><h2>De qué depende todo</h2><p class=g>{sum(map(len, r['sosten'].values()))} de las {len(buenas)} afirmaciones con prueba tienen "
+                 "una sola. Si esa prueba no vale, estas se quedan sin nada.</p>")
+        for p, ks in solas:
+            o.append(f"<details><summary><b>{e(p)}</b>: {len(ks)} afirmaciones</summary><ul>{''.join(map(fila, ks))}</ul></details>")
+        o.append("<table>")
     otras = Counter(x["clase"] for x in r["oraciones"] if x["clase"] != "afirmación")
     if otras:
         o.append(f"</table><p class=g>Oraciones que no se han contado como afirmaciones: {e(', '.join(f'{k} {v}' for k, v in otras.most_common()))}.</p><table>")
