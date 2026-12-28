@@ -120,7 +120,102 @@ theorem vivos_iff (d : Doc) (v : List Nat) (h : (fundados d v && cerrado d v) = 
   rw [Bool.and_eq_true] at h
   exact ⟨fundados_llega d v h.1 i, cerrado_llega d v h.2 i⟩
 
+/-! ## Búsqueda de apariciones
+
+El texto es una lista de sucesiones de piezas (lemas o símbolos, numerados) y cada concepto tiene unas formas, que
+también son sucesiones. En las palabras cuentan todas las formas que empiezan en un sitio; en las fórmulas, solo la más
+larga: donde pone `n_A` no hay una `n`. -/
+
+/-- La forma `f` empieza en la posición `k` de `s`. -/
+def Hay (f s : List Nat) (k : Nat) : Prop := f ≠ [] ∧ f <+: s.drop k
+
+/-- Ninguna otra forma que empiece ahí es más larga. -/
+def LaMasLarga (fs : List (List Nat)) (s : List Nat) (k : Nat) (f : List Nat) : Prop :=
+  ∀ g ∈ fs, Hay g s k → g.length ≤ f.length
+
+def hay (f t : List Nat) : Bool := !f.isEmpty && f.isPrefixOf t
+
+/-- Las formas (por su número) que empiezan en `t`. -/
+def aqui (fs : List (List Nat)) (formula : Bool) (t : List Nat) : List Nat :=
+  (List.range fs.length).filter fun j =>
+    match fs[j]? with
+    | some f => hay f t && (!formula || fs.all fun g => !hay g t || decide (g.length ≤ f.length))
+    | none => false
+
+/-- Pares (posición, forma). -/
+def apariciones (fs : List (List Nat)) (formula : Bool) (s : List Nat) : List (Nat × Nat) :=
+  (List.range s.length).flatMap fun k => (aqui fs formula (s.drop k)).map fun j => (k, j)
+
+theorem hay_iff (f s : List Nat) (k : Nat) : hay f (s.drop k) = true ↔ Hay f s k := by
+  cases f <;> simp [hay, Hay]
+
+theorem hay_dentro {f s : List Nat} {k : Nat} (h : Hay f s k) : k < s.length := by
+  apply Nat.lt_of_not_le
+  intro hk
+  obtain ⟨hf, hp⟩ := h
+  rw [List.drop_eq_nil_of_le hk] at hp
+  exact hf (List.prefix_nil.1 hp)
+
+/-- No falta ninguna aparición y no sobra ninguna. -/
+theorem apariciones_iff (fs : List (List Nat)) (formula : Bool) (s : List Nat) (k j : Nat) :
+    (k, j) ∈ apariciones fs formula s ↔
+      ∃ f, fs[j]? = some f ∧ Hay f s k ∧ (formula = true → LaMasLarga fs s k f) := by
+  have clave : j ∈ aqui fs formula (s.drop k) ↔
+      ∃ f, fs[j]? = some f ∧ Hay f s k ∧ (formula = true → LaMasLarga fs s k f) := by
+    unfold aqui
+    rw [List.mem_filter, List.mem_range]
+    constructor
+    · rintro ⟨_, h⟩
+      cases hj : fs[j]? with
+      | none => simp [hj] at h
+      | some f =>
+        simp only [hj, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true,
+          decide_eq_true_eq] at h
+        refine ⟨f, rfl, (hay_iff f s k).1 h.1, fun hm g hg hh => ?_⟩
+        rcases h.2 with h2 | h2
+        · rw [hm] at h2; cases h2
+        · rcases h2 g hg with h3 | h3
+          · rw [(hay_iff g s k).2 hh] at h3; cases h3
+          · exact h3
+    · rintro ⟨f, hj, hh, hl⟩
+      refine ⟨(List.getElem?_eq_some_iff.1 hj).1, ?_⟩
+      simp only [hj, Bool.and_eq_true, Bool.or_eq_true, Bool.not_eq_true', List.all_eq_true,
+        decide_eq_true_eq]
+      refine ⟨(hay_iff f s k).2 hh, ?_⟩
+      cases formula with
+      | false => exact .inl rfl
+      | true =>
+        refine .inr fun g hg => ?_
+        cases hg' : hay g (s.drop k) with
+        | false => exact .inl rfl
+        | true => exact .inr (hl rfl g hg ((hay_iff g s k).1 hg'))
+  unfold apariciones
+  rw [List.mem_flatMap]
+  constructor
+  · rintro ⟨k', _, h⟩
+    obtain ⟨j', hj', he⟩ := List.mem_map.1 h
+    cases he
+    exact clave.1 hj'
+  · intro h
+    have hk : k < s.length := by obtain ⟨_, _, hh, _⟩ := h; exact hay_dentro hh
+    exact ⟨k, List.mem_range.2 hk, List.mem_map.2 ⟨j, clave.2 h, rfl⟩⟩
+
 /-! ## Programa -/
+
+def numeros (s : String) : Option (List Nat) := ((s.splitOn " ").filter (· ≠ "")).mapM (·.toNat?)
+
+/-- Líneas `f` (una forma), `t` (piezas de texto) y `m` (piezas de una fórmula). -/
+def programaBuscar (lineas : List String) : IO UInt32 := do
+  let leer := fun (c : String) => (lineas.filter (·.startsWith c)).mapM fun l => numeros ((l.drop 1).toString)
+  match leer "f", leer "t", leer "m" with
+  | some fs, some ts, some ms =>
+    if fs.length + ts.length + ms.length ≠ lineas.length then
+      IO.eprintln "entrada mal formada"; return 2
+    for (formula, ss) in [(false, ts), (true, ms)] do
+      for s in ss do
+        IO.println ("a" ++ String.join ((apariciones fs formula s).map fun (k, j) => s!" {k}:{j}"))
+    return 0
+  | _, _, _ => IO.eprintln "entrada mal formada"; return 2
 
 /-- Busca los vivos. No hace falta demostrar nada de esta función: lo que devuelve se comprueba. -/
 def buscar (d : Doc) : Nat → List Nat → List Nat
@@ -149,6 +244,8 @@ open Chejov in
 def main (args : List String) : IO UInt32 := do
   let txt ← IO.FS.readFile (args.headD "")
   let lineas := (txt.splitOn "\n").filter (· ≠ "")
+  if args.contains "--buscar" then
+    return ← programaBuscar lineas
   match lineas.mapM leerConcepto with
   | none => IO.eprintln "entrada mal formada"; return 2
   | some d =>
@@ -164,3 +261,4 @@ def main (args : List String) : IO UInt32 := do
 #print axioms Chejov.orden_iff
 #print axioms Chejov.retoma_iff
 #print axioms Chejov.vivos_iff
+#print axioms Chejov.apariciones_iff

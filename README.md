@@ -64,4 +64,4 @@ Python 3.12, sin dependencias de Python. Los diccionarios son los de [FreeLing](
 
 ## Núcleo en Lean
 
-`nucleo/Chejov.lean` define las propiedades de orden, seguimiento y alcance, las comprueba y demuestra que la comprobación es exacta (sin `sorry`). `py -3 -m chejov.nucleo doc.toml --lean ruta/a/lean` mira que los veredictos del programa coincidan. Quedan fuera de la demostración la lectura del texto, la traducción de los datos y la lista de conceptos. Probado con Lean 4.37.1.
+`nucleo/Chejov.lean` define las propiedades de orden, seguimiento y alcance, las comprueba y demuestra que la comprobación es exacta (sin `sorry`). También demuestra que la búsqueda de apariciones no se deja ninguna ni inventa ninguna. `py -3 -m chejov.nucleo doc.toml --lean ruta/a/lean` mira que las apariciones, los veredictos y las afirmaciones fundadas del programa coincidan. Quedan fuera de la demostración la lectura del texto, la traducción de los datos, y qué se toma por concepto o por afirmación. Probado con Lean 4.37.1.

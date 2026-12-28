@@ -4,7 +4,8 @@ import shutil
 import unittest
 
 from chejov.comprobar import analizar
-from chejov.nucleo import ejecutar, exportar
+from chejov.conceptos import apariciones
+from chejov.nucleo import buscar, correr, ejecutar, exportar
 from tests.test_comprobar import abrir, decidir
 
 LEAN = os.environ.get("LEAN") or shutil.which("lean")
@@ -30,6 +31,29 @@ class Nucleo(unittest.TestCase):
         for s in range(4):
             quiero, datos = al_azar(s)
             self.assertEqual(ejecutar(LEAN, datos), quiero)
+
+    def test_buscar_al_azar(self):
+        z = random.Random(5)
+        su = lambda n: [z.randrange(3) for _ in range(z.randrange(1, n))]
+        fs, ts = [su(4) for _ in range(12)], [su(20) for _ in range(60)]
+        datos = "".join(f"{c} {' '.join(map(str, x))}\n" for c, xs in (("f", fs), ("t", ts), ("m", ts)) for x in xs)
+        quiero = []
+        for formula in (False, True):
+            for t in ts:
+                r = []
+                for k in range(len(t)):
+                    js = [j for j, f in enumerate(fs) if t[k:k + len(f)] == f]
+                    largo = max((len(fs[j]) for j in js), default=0)
+                    r += [f"{k}:{j}" for j in js if not formula or len(fs[j]) == largo]
+                quiero.append(" ".join(["a", *r]))
+        self.assertEqual(correr(LEAN, datos, "--buscar"), quiero)
+
+    def test_buscar_documento(self):
+        doc = abrir("O erro do bagging e o bagging. Vale $n_A+n$ e $2n$.\n\nO erro.")
+        ts = {"bagging": ["bagging"], "erro": ["erro", "erro do bagging"], "$n$": ["$n$"], "$n_A$": ["$n_A$"]}
+        r = buscar(LEAN, doc, ts)
+        self.assertEqual({c: len(v) for c, v in r.items()}, {"bagging": 2, "erro": 3, "$n$": 2, "$n_A$": 1})
+        self.assertEqual(r, {c: set(v) for c, v in apariciones(doc, ts).items()})
 
     def test_documento(self):
         doc = abrir("Úsase boosting.\n\nChámase \\emph{bagging}.\n\nChámase \\emph{boosting}, un tipo de bagging.\n\n",
