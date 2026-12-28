@@ -27,6 +27,9 @@ NOMBRE = {"figure": "figura", "table": "tabla", "theorem": "teorema", "lemma": "
           "corollary": "corolario", "definition": "definición", "proof": "demostración"}
 # En un PDF el pie es texto corrido: «Figura 4.4: Clasificación dunha nube de puntos».
 PIE = re.compile(r"^(?:figura|figure|fig\.|t[áa]boa|tabla|table|cadro|cuadro)\s\d[\d.]*\s?[:.]", re.I)
+# «A táboa 2 mostra os erros» dice qué hay en la tabla; «mostra que o erro baixa» ya afirma algo.
+SENALA = re.compile(r"^(?:(?:the|a|la|o|el) )?(?:t[áa]boa|tabla|table|figura|figure)\s[\d. ]*(?:mostra|amosa|recolle|presenta|resume|muestra|recoge|shows|presents|lists|gives|summari[sz]es|reports)"
+                    r"\s(?!que\b|that\b|how\b)|\b(?:is|are) (?:given|shown|listed|presented|reported) in\b", re.I)
 ES_DECIR = re.compile(r"(?:é|es)\s+(?:dicir|decir)\b", re.I)
 PLAN = re.compile(r"^\w+[aei]ra(?:n)?se$|^se \w+[aei]rán?$")  # «analizaranse»: lo que se va a hacer
 RELATIVO = re.compile(r"\b(?:que|cal|cales|cual|cuales|cux[oa]s?|cuy[oa]s?|which|whose)\b", re.I)
@@ -148,6 +151,8 @@ def leer(doc, i, a, b, env, clases_etiqueta, cifras) -> Oracion:
         o.clase = "definición"
     elif l.supon.search(texto):
         o.clase = "supuesto"
+    elif SENALA.search(texto):
+        o.clase = "del texto"
     elif l.propio.search(texto) and not l.informa.search(texto):
         o.clase = "del texto"
     elif not l.informa.search(texto) and (
