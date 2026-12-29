@@ -21,6 +21,7 @@ from .conceptos import cargar_decisiones
 from .documento import Documento, ErrorEntrada
 from .idioma import IDIOMAS
 from .informe import informe
+from .opinion import opinar
 from .verificar import repasar
 
 PANDOC = {".docx": "docx", ".odt": "odt", ".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html",
@@ -125,6 +126,7 @@ def main() -> int:
     a.add_argument("--idioma", choices=sorted(IDIOMAS), help="si no, se reconoce solo")
     a.add_argument("--salida", type=Path, help="por defecto, <fichero>-chejov al lado")
     a.add_argument("--todo", action="store_true", help="enseña también todos los avisos")
+    a.add_argument("--opinion", action="store_true", help="un modelo local marca las frases en las que no está de acuerdo con las reglas")
     x = a.parse_args()
     salida = x.salida or x.ficheros[0].with_name(x.ficheros[0].stem + "-chejov")
     try:
@@ -133,6 +135,8 @@ def main() -> int:
         d, pistas, resto = completar(doc, cargar_decisiones(salida / "decisiones.json"))
         r = analizar(doc, d, pistas)
         r["resto"] = [[t, round(v, 3)] for t, v in resto]
+        if x.opinion:
+            opinar(r)
         mal, _ = repasar(r, {f.nombre: f.tex for f in doc.fs})
         (salida / "certificado.json").write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
         (salida / "informe.html").write_text(informe(doc, d, r, " ".join(avisos)), encoding="utf-8", newline="\n")

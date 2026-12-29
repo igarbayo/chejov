@@ -10,7 +10,8 @@ from .automatico import completar
 from .conceptos import apariciones, cargar_decisiones, presentado, terminos
 from .documento import Documento, ErrorEntrada
 from .informe import informe
-from .mensajes import REGLAS, codigo, mensaje
+from .mensajes import DUDA, REGLAS, codigo, mensaje
+from .opinion import opinar
 
 BLOQUEA, AVISA = "bloquea", "avisa"
 
@@ -134,7 +135,7 @@ def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
     quedan = []
     exc = {}
     for e in doc.conf.get("excepcion", []):
-        if set(e) != {"regla", "concepto", "motivo"} or not e["motivo"].strip() or e["regla"] in ("sin-decidir", "sin-fundar", "apoyo-flojo"):
+        if set(e) != {"regla", "concepto", "motivo"} or not e["motivo"].strip() or e["regla"] in ("sin-decidir", "sin-fundar", "apoyo-flojo", DUDA):
             raise ErrorEntrada(f"excepción mal formada: {e}")
         exc[e["regla"], e["concepto"]] = False
     for f in fallos:
@@ -184,6 +185,7 @@ def main() -> int:
     a.add_argument("--estricto", action="store_true", help="sin detección automática: todo tiene que estar clasificado")
     a.add_argument("--informe", type=Path, help="informe en HTML con todo lo que está mal")
     a.add_argument("--todo", action="store_true", help="enseña también todos los avisos, no solo lo que bloquea")
+    a.add_argument("--opinion", action="store_true", help="un modelo local marca las frases en las que no está de acuerdo con las reglas")
     a.add_argument("--nota", default="", help="aviso que encabeza el informe")
     x = a.parse_args()
     try:
@@ -193,6 +195,8 @@ def main() -> int:
         if not x.estricto:
             d, pistas, resto = completar(doc, d)
         r = analizar(doc, d, pistas)
+        if x.opinion:
+            opinar(r)
         r["resto"] = [] if x.estricto else [[t, round(v, 3)] for t, v in resto]
         if x.informe:
             x.informe.write_text(informe(doc, d, r, x.nota), encoding="utf-8", newline="\n")
