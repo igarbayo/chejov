@@ -15,6 +15,7 @@ import tomllib
 from pathlib import Path
 
 from .reconocer import cerrar_llave
+from .revisar import descifrar
 
 CALCULO = re.compile(r"\\rinline(?=\{)")
 GRAFICO = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^{}]*)\}")
@@ -75,7 +76,7 @@ def con_figuras(tex: str, base: Path) -> tuple[str, int]:
             raise SystemExit(f"no puedo leer el texto de la figura {m[1]}")
         t = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=True)
         etiquetas = [re.sub(r"[\\{}$%&#_^~]", " ", x).strip()
-                     for l in t.stdout.decode("utf-8").splitlines() for x in re.split(r"\s{2,}", l)]
+                     for l in descifrar(t.stdout).splitlines() for x in re.split(r"\s{2,}", l)]
         n += 1
         return m[0] + "\\begin{textofigura}" + "\\\\ ".join(x for x in etiquetas if x) + "\\end{textofigura}"
     return GRAFICO.sub(f, tex), n

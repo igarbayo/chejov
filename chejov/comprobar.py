@@ -124,12 +124,12 @@ def analizar(doc: Documento, d: dict, pistas: dict | None = None) -> dict:
             if en(x, za) and not any(en(y, zb) for y in texto[c]):
                 fallo(g["id"], g["nivel"], c, [doc.donde(*x[:2])], "no se usa donde pide la regla")
 
-    for o in (os := oraciones(doc, doc.conf.get("fundada", []))):
+    for k, o in enumerate(os := oraciones(doc, doc.conf.get("fundada", []))):
         if o.clase == "afirmación" and o.estado != "fundada":
             f = doc.fs[o.i]
             fallo("sin-fundar" if o.estado == "sin fundar" else "apoyo-flojo", AVISA, " ".join(f.tex[o.ini:o.fin].split())[:90],
                   [doc.donde(o.i, o.ini)], "; ".join(q for _, q, *_ in o.apoyos) or "no hay ninguna prueba a la vista")
-            fallos[-1]["oracion"] = os.index(o)
+            fallos[-1]["oracion"] = k
 
     # Excepciones: con motivo, y si sobran, fallan.
     quedan = []
