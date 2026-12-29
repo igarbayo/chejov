@@ -1,39 +1,39 @@
-# Por qué esta licencia
+# Why this license
 
-chejov se publica con **AGPL-3.0-or-later** (GNU Affero General Public License, versión 3 o posterior).
+chejov is released under the **GNU Affero General Public License, version 3 or later** (`AGPL-3.0-or-later`).
 
-## Qué permite y qué pide
+## What it allows and what it asks for
 
-Cualquiera puede usarlo, estudiarlo, cambiarlo y compartirlo, también para ganar dinero. A cambio, quien distribuya una versión modificada tiene que publicarla con la misma licencia, y quien la ofrezca como servicio por internet tiene que dar su código a los usuarios. Por ejemplo:
+Anyone can use it, study it, change it and share it, also to make money. In return, whoever distributes a modified version has to release it under the same license, and whoever offers one as an online service has to give its code to the users. For example:
 
-- Una estudiante lo pasa por su tesis: no tiene que publicar nada. La licencia cubre el programa, no los textos que revisa ni los informes que salen.
-- Una empresa lo mejora y lo ofrece en una web de pago: puede, pero tiene que publicar sus cambios.
+- A student runs it on their thesis: they do not have to publish anything. The license covers the program, not the texts it checks or the reports it writes.
+- A company improves it and offers it on a paid website: that is fine, but it has to publish its changes.
 
-Se entrega sin garantías.
+It comes with no warranty.
 
-## Por qué no otra
+## Why not another one
 
-- **MIT, BSD o Apache-2.0** dejarían cerrar una versión mejorada. En una herramienta que presume de poder comprobarse, no tendría sentido.
-- **GPL-3.0** dejaría hacerlo si solo se ofrece por internet, y una web donde subes tu documento es la forma más fácil de reutilizar esto.
+- **MIT, BSD or Apache-2.0** would allow a closed version. That makes little sense for a tool whose point is that anyone can check it.
+- **GPL-3.0** would allow a closed version as long as it is only offered online, and a website where you upload your document is the easiest way to reuse this.
 
-Como el autor es uno solo, siempre puede pasar a una licencia más abierta. Al revés, lo ya publicado con MIT se queda con MIT.
+There is a single author, who can always move to a more permissive license later. The other way round, whatever was released under MIT stays under MIT.
 
-## Lo que usa de otros
+## What it uses from others
 
-| Qué | Licencia | Va en el repositorio |
+| What | License | In this repository |
 |---|---|---|
-| Recuentos de palabras de la Wikipedia (`datos/referencia/`) | CC BY-SA 4.0 | sí |
-| Diccionario gallego de FreeLing | CC BY-SA 3.0 | no, se descarga |
-| Diccionario castellano de FreeLing | LGPL-LR | no, se descarga |
-| Diccionario inglés de FreeLing | AGPL, la general de FreeLing | no, se descarga |
-| Modelo multilingual-e5-base (solo con `--opinion`) | MIT | no, se descarga |
-| PyTorch y Transformers (solo con `--opinion`) | BSD-3-Clause y Apache-2.0 | no, los instala el usuario |
-| scikit-learn y NumPy (solo para recalcular los pesos) | BSD-3-Clause | no, los instala el usuario |
-| pandoc y pdftotext | GPL | no, se llaman como programas aparte |
-| Lean 4 | Apache-2.0 | no, se llama como programa aparte |
+| Word counts from Wikipedia (`datos/referencia/`) | CC BY-SA 4.0 | yes |
+| FreeLing's Galician dictionary | CC BY-SA 3.0 | no, downloaded |
+| FreeLing's Spanish dictionary | LGPL-LR | no, downloaded |
+| FreeLing's English dictionary | AGPL, FreeLing's general license | no, downloaded |
+| multilingual-e5-base model (only with `--opinion`) | MIT | no, downloaded |
+| PyTorch and Transformers (only with `--opinion`) | BSD-3-Clause and Apache-2.0 | no, installed by the user |
+| scikit-learn and NumPy (only to recompute the weights) | BSD-3-Clause | no, installed by the user |
+| pandoc and pdftotext | GPL | no, run as separate programs |
+| Lean 4 | Apache-2.0 | no, run as a separate program |
 
-Las licencias de los diccionarios salen del fichero `COPYING` de FreeLing, en el mismo commit que descarga `chejov/diccionario.py`.
+The dictionary licenses come from FreeLing's `COPYING` file, at the same commit that `chejov/diccionario.py` downloads.
 
-Los recuentos de la Wikipedia son datos propios hechos a partir de sus artículos, y se comparten con su misma licencia. Conviven con el programa, pero no pasan a ser AGPL.
+The Wikipedia counts are our own data, made from its articles, and are shared under the same license as the articles. They sit next to the program but do not become AGPL.
 
-**Ojo si algún día se reparte todo junto.** Hoy cada usuario descarga los diccionarios de su origen. Un instalador que los lleve dentro tendría que incluir también sus licencias y sus autores.
+**If everything is ever shipped together:** today each user downloads the dictionaries from their source. An installer that bundles them would also have to include their licenses and credit their authors.

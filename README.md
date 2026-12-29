@@ -1,189 +1,186 @@
 # chejov
 
-[![probas](https://github.com/igarbayo/chejov/actions/workflows/probas.yml/badge.svg)](https://github.com/igarbayo/chejov/actions/workflows/probas.yml)
-[![licencia: AGPL-3.0-or-later](https://img.shields.io/badge/licencia-AGPL--3.0--or--later-blue)](LICENSE)
+[![tests](https://github.com/igarbayo/chejov/actions/workflows/probas.yml/badge.svg)](https://github.com/igarbayo/chejov/actions/workflows/probas.yml)
+[![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-<!-- Insignias que piden registrar antes el proyecto, que tiene que ser público:
+<!-- These badges need the project to be public and registered first:
      REUSE https://api.reuse.software/ · OpenSSF Best Practices https://www.bestpractices.dev/ · Scorecard https://scorecard.dev/ -->
 
-> Si en el primer acto cuelgas una pistola en la pared, en el siguiente tiene que dispararse.
+> If there is a gun on the wall in the first act, it has to go off in the next one.
 
-chejov revisa eso mismo en un texto académico. Encuentra él solo los conceptos y las afirmaciones, y señala:
+chejov checks Chekhov's rule on academic writing. It finds the concepts and the claims by itself, and points out:
 
-- lo que se usa antes de presentarse, y lo que se presenta y no vuelve a salir;
-- las afirmaciones que no se apoyan en nada: ni una cita, ni una tabla, ni una figura, ni una cuenta.
+- what is used before it is introduced, and what is introduced and never comes back;
+- the claims with nothing behind them: no citation, no table, no figure, no calculation.
 
-Funciona como un compilador: con el mismo texto da siempre el mismo resultado, y cada aviso dice la línea y el motivo. Lee gallego, castellano e inglés, en LaTeX, Word, Markdown, HTML, PDF o texto. No usa IA, salvo que se la pidas.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.svg">
+  <img alt="Your text is read, each concept is traced from where it is used to where it is introduced, and a report says what fails, where and why." src="docs/how-it-works-light.svg">
+</picture>
 
-## Un ejemplo
+It works like a compiler: the same text always gives the same result, and every warning has a line and a reason. It reads English, Spanish and Galician, in LaTeX, Word, Markdown, HTML, PDF or plain text. It uses no AI unless you ask for it.
+
+## An example
 
 ```markdown
-El bagging reduce la varianza de los árboles.
+Bagging reduces the variance of the trees.
 
-Se llama *bagging* a promediar muchos árboles entrenados con muestras distintas (Breiman, 1996).
+Averaging many trees trained on different samples is called *bagging* (Breiman, 1996).
 
-El bagging necesita más memoria que un solo árbol (Hastie, 2009).
+Bagging needs more memory than a single tree (Hastie, 2009).
 ```
 
-La primera frase usa «bagging» antes de explicarlo, y además afirma algo sin decir de dónde sale. Con `--todo`, chejov contesta esto, entre otras cosas:
+The first sentence uses "bagging" before explaining it, and claims something without saying where it comes from. With `--todo`, chejov catches both. This is part of its output:
 
 ```
 error[CH01]: se usa antes de presentarse: bagging
- --> ejemplo.tex:3
+ --> example.tex:3
   |
-3 | El bagging reduce la varianza de los árboles.
-  |    ^^^^^^^ se usa aquí
- --> ejemplo.tex:5
+3 | Bagging reduces the variance of the trees.
+  | ^^^^^^^ se usa aquí
+ --> example.tex:5
   |
-5 | Se llama \emph{bagging} a promediar muchos árboles entrenados con muestras distintas (Breiman, 1996)…
-  |                ^^^^^^^ se presenta aquí: destacado
-   = ayuda: Preséntalo antes, o remite con \ref a la sección donde se presenta.
+5 | …rees trained on different samples is called \emph{bagging} (Breiman, 1996).
+  |                                                    ^^^^^^^ se presenta aquí: destacado
 
-aviso[CH06]: afirmaciones sin nada detrás: El bagging reduce la varianza de los árboles.
+aviso[CH06]: afirmaciones sin nada detrás: Bagging reduces the variance of the trees.
 ```
 
-## Empezar
+The messages, the report and the command options are in Spanish for now, whatever the language of your text. The table of [codes](#codes) says what each one means.
 
-Hace falta Python 3.12, y nada más si el texto está en LaTeX o en `.txt`. Para Word, Markdown y HTML, también [pandoc](https://pandoc.org/installing.html); para PDF, `pdftotext`, que viene con Poppler, MiKTeX o Git para Windows.
+## Quick start
+
+You need Python 3.12, and nothing else for LaTeX or `.txt` files. Word, Markdown and HTML also need [pandoc](https://pandoc.org/installing.html). PDF needs `pdftotext`, which comes with Poppler, MiKTeX or Git for Windows.
 
 ```
 git clone https://github.com/igarbayo/chejov
 cd chejov
-py -3 -m chejov.diccionario          # una vez: descarga los diccionarios, con versión y SHA-256 fijos
-py -3 -m chejov.revisar tesis.docx
+py -3 -m chejov.diccionario          # once: downloads the dictionaries, with fixed version and SHA-256
+py -3 -m chejov.revisar thesis.docx
 ```
 
-En Linux, `python3` en lugar de `py -3`. El informe queda en `tesis-chejov/informe.html`: qué falla, el recorrido de cada concepto por el texto y el camino de cada afirmación hasta su prueba.
+On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejov/informe.html`: what fails, the path of each concept through the text, and the path from each claim to its evidence.
 
-## Cómo funciona
+## How it works
 
-```mermaid
-flowchart LR
-    texto([Tu texto]) --> leer[Leer]
-    leer --> detectar[Detectar conceptos<br/>y afirmaciones]
-    detectar --> comprobar[Comprobar<br/>las reglas]
-    comprobar --> informe([Informe])
-    comprobar --> certificado([Certificado])
-    certificado --> verificar[Verificador<br/>independiente]
-    lean[Núcleo demostrado<br/>en Lean] -. contrasta .-> comprobar
-```
+1. **Read.** It looks at everything the reader sees, including tables, formulas, captions and the text inside drawings.
+2. **Find.** Something is a concept because the text introduces it ("is called X"), or because it shows up far more often than in everyday language. A claim is a sentence that says how something is.
+3. **Check.** It applies the rules below. The core of that check is proved exact in Lean, and `chejov.nucleo` compares both results on your text.
+4. **Verify.** A second program, which shares no code with the first, goes over the certificate against the text.
 
-1. **Leer.** Mira todo lo que ve el lector, también las tablas, las fórmulas, los pies y el texto de los dibujos.
-2. **Detectar.** Un concepto lo es porque el texto lo presenta («se llama X») o porque sale mucho más que en la lengua general. Una afirmación es una frase que dice cómo es algo.
-3. **Comprobar.** Aplica las reglas de la tabla de abajo. Que esa comprobación es exacta está demostrado en Lean, y `chejov.nucleo` contrasta los dos resultados.
-4. **Verificar.** Otro programa, que no comparte código con el primero, repasa el certificado contra el texto.
+The [specification](SPEC.md) (in Spanish) has the exact definitions, and what is guaranteed and what is not.
 
-La [especificación](SPEC.md) tiene las definiciones exactas, qué se garantiza y qué no.
+### Codes
 
-| Código | Qué señala | Bloquea |
+| Code | What it means | Blocks |
 |---|---|---|
-| CH01 | Se usa antes de presentarse | sí, salvo en los símbolos |
-| CH02 | Se usa y no se presenta | no |
-| CH03 | Se presenta y no se retoma | no |
-| CH04 | No lleva a ninguna de las partes que marcas como finales | no |
-| CH05 | Aparece por primera vez en las conclusiones | no |
-| CH06 | Afirmación sin nada detrás | no |
-| CH07 | Afirmación con un apoyo flojo | no |
-| CH08 | Está en tu lista de conceptos, pero no en el texto | no |
-| CH09 | Palabra sin clasificar (solo con `--estricto`) | sí |
-| CH10 | Excepción que ya no hace falta | sí |
-| CH11 | La segunda opinión no está de acuerdo (solo con `--opinion`) | no |
+| CH01 | Used before it is introduced | yes, except for symbols |
+| CH02 | Used and never introduced | no |
+| CH03 | Introduced and never used again | no |
+| CH04 | Does not lead to any of the parts you marked as final | no |
+| CH05 | Appears for the first time in the conclusions | no |
+| CH06 | Claim with nothing behind it | no |
+| CH07 | Claim with weak support | no |
+| CH08 | In your list of concepts, but not in the text | no |
+| CH09 | Word not classified (only with `--estricto`) | yes |
+| CH10 | Exception that is no longer needed | yes |
+| CH11 | The second opinion disagrees (only with `--opinion`) | no |
 
-El programa sale con 0 si va bien, con 1 si algo bloquea y con 2 si no puede leer algo.
+The exit code is 0 if all is well, 1 if something blocks and 2 if something cannot be read.
 
-### Lo que no sabe
+### What it cannot tell
 
-- Si la explicación de un concepto es buena, o si la cita demuestra de verdad lo que se afirma. Solo dice si están y dónde.
-- Acertar siempre qué es un concepto o una afirmación: es un criterio, no un teorema. En 600 frases etiquetadas aparte, acierta en 489 si afirman algo o no.
-- Distinguir títulos, tablas y fórmulas en un PDF. Si tienes el LaTeX o el Word, usa ese.
+- Whether an explanation is good, or whether a citation really proves the claim. It only says if they are there, and where.
+- What a concept or a claim is, every single time. That is a judgement, not a theorem. On 600 labelled sentences, it is right on 489 about whether they claim something.
+- Headings, tables and formulas in a PDF. If you have the LaTeX or the Word file, use that one.
 
-## Más usos
+## More uses
 
-**Una segunda opinión.** Un modelo de lenguaje que se ejecuta en tu ordenador marca las frases en las que no está de acuerdo con las reglas. No cambia nada más del resultado ni manda el texto a ningún sitio.
+**A second opinion.** A language model that runs on your computer marks the sentences where it disagrees with the rules. It changes nothing else in the result, and your text never leaves your computer.
 
 ```
 pip install torch transformers
-py -3 -m chejov.opinion              # una vez: descarga el modelo (1,1 GB)
-py -3 -m chejov.revisar tesis.docx --opinion
+py -3 -m chejov.opinion              # once: downloads the model (1.1 GB)
+py -3 -m chejov.revisar thesis.docx --opinion
 ```
 
-**Un LaTeX con sus propias reglas, o con R dentro.** Se describe en un `doc.toml` y se va paso a paso:
+**A LaTeX project with its own rules, or with R inside.** Describe it in a `doc.toml` and go step by step:
 
 ```
-py -3 -m chejov.tecer doc.toml       # solo con R: deja en tecido/ el texto con sus cifras, tablas y figuras
-py -3 -m chejov.clasificar doc.toml  # opcional: página local para corregir lo detectado
-py -3 -m chejov.comprobar doc.toml --informe informe.html --certificado cert.json
+py -3 -m chejov.tecer doc.toml       # only with R: writes the text with its numbers, tables and figures to tecido/
+py -3 -m chejov.clasificar doc.toml  # optional: local page to correct what was found
+py -3 -m chejov.comprobar doc.toml --informe report.html --certificado cert.json
 py -3 -m chejov.verificar doc.toml cert.json
-py -3 -m chejov.nucleo doc.toml --lean ruta/a/lean   # opcional: contrasta con Lean 4.37.1
+py -3 -m chejov.nucleo doc.toml --lean path/to/lean   # optional: compares with Lean 4.37.1
 ```
 
-Con `--estricto`, `comprobar` no detecta nada solo y exige que todo esté clasificado a mano.
+With `--estricto`, `comprobar` finds nothing by itself and needs everything classified by hand.
 
-**Ver qué detecta, sin comprobar nada:**
+**See what it finds, without checking anything:**
 
 ```
-py -3 -m chejov.lista cap1.tex cap2.tex --salida local/doc   # palabras y expresiones, con lo descartado
-py -3 -m chejov.simbolos cap1.tex cap2.tex                   # símbolos de las fórmulas
+py -3 -m chejov.lista ch1.tex ch2.tex --salida local/doc   # words and phrases, with what was left out
+py -3 -m chejov.simbolos ch1.tex ch2.tex                   # symbols in the formulas
 ```
 
-## Configuración
+## Configuration
 
-`doc.toml`, con las rutas relativas a él y los ficheros en orden de lectura. Solo `ficheros` es obligatorio.
+`doc.toml` has paths relative to itself, and the files in reading order. Only `ficheros` is required.
 
 ```toml
-ficheros = ["cap1/capitulo.tex", "cap2/capitulo.tex"]
-idioma = "gl"                         # gl, es o en; si falta, se reconoce
-raices = ["cap2/capitulo.tex"]        # a dónde tiene que llevar todo (fichero o \label de sección)
-conclusiones = ["sec:conclusions"]    # aquí no se presenta nada nuevo
+ficheros = ["ch1/chapter.tex", "ch2/chapter.tex"]
+idioma = "en"                         # en, es or gl; detected if missing
+raices = ["ch2/chapter.tex"]          # where everything has to lead (a file or the \label of a section)
+conclusiones = ["sec:conclusions"]    # nothing new is introduced here
 
-[tecido]                              # capítulos con knitr; hacen falta Rscript y pdftotext
-depende = ["../Scripts/calculos.R"]   # si cambian, pide volver a tejer
+[tecido]                              # chapters with knitr; needs Rscript and pdftotext
+depende = ["../Scripts/analysis.R"]   # if these change, it asks you to run tecer again
 
-[[fuera]]                             # tramo que no se lee; sale en el informe
-fichero = "cap1/capitulo.tex"
-desde = "cita literal y única"
-hasta = "otra cita literal y única"
-motivo = "portada"
+[[fuera]]                             # a part that is not read; the report says so
+fichero = "ch1/chapter.tex"
+desde = "literal text that appears only once"
+hasta = "another literal text that appears only once"
+motivo = "cover page"
 
-[[regla]]                             # lo presentado en un sitio se usa en otro
+[[regla]]                             # what is introduced in one place is used in another
 id = "1-2"
-presentado_en = ["cap1/capitulo.tex"]
-usado_en = ["cap2/capitulo.tex"]
-nivel = "avisa"                       # o "bloquea"
+presentado_en = ["ch1/chapter.tex"]
+usado_en = ["ch2/chapter.tex"]
+nivel = "avisa"                       # warns; "bloquea" blocks
 
-[[fundada]]                           # una afirmación que no necesita apoyo; si ya lo tiene, para
-cita = "trozo literal que solo está en esa afirmación"
-motivo = "es de dominio público"
+[[fundada]]                           # a claim that needs no support; stops if it already has some
+cita = "literal text found only in that claim"
+motivo = "common knowledge"
 
-[[excepcion]]                         # si deja de hacer falta, bloquea
+[[excepcion]]                         # blocks once it is no longer needed
 regla = "retomar"
 concepto = "bagging"
-motivo = "solo se menciona como antecedente"
+motivo = "only mentioned as background"
 ```
 
-## Dónde se ha probado
+## Where it has been tested
 
-| Sistema | Python | Cómo |
+| System | Python | How |
 |---|---|---|
-| Ubuntu 24.04 | 3.12 | en cada pull request: pruebas y demostraciones de Lean |
-| Windows 11 | 3.12 | a mano, con 73 documentos reales |
-| macOS | | sin probar |
+| Ubuntu 24.04 | 3.12 | on every pull request: tests and Lean proofs |
+| Windows 11 | 3.12 | by hand, on 73 real documents |
+| macOS | | not tested |
 
-## Si algo falla
+## Troubleshooting
 
-| Mensaje | Qué hacer |
+| Message | What to do |
 |---|---|
-| `falta el diccionario` | `py -3 -m chejov.diccionario` |
-| `hace falta pandoc` o `hace falta pdftotext` | Instálalo y abre otra terminal |
-| `no sé en qué lengua está` | Añade `--idioma gl`, `es` o `en` |
-| `$ sin pareja en la línea…` | Falta cerrar una fórmula en esa línea |
-| `la segunda opinión necesita…` | Ejecuta los dos comandos que dice el mensaje |
-| `EL VERIFICADOR NO ESTÁ DE ACUERDO` | Es un fallo de chejov: abre un issue |
+| `falta el diccionario` | The dictionary is missing: run `py -3 -m chejov.diccionario` |
+| `hace falta pandoc`, `hace falta pdftotext` | Install that program and open a new terminal |
+| `no sé en qué lengua está` | It cannot tell the language: add `--idioma en`, `es` or `gl` |
+| `$ sin pareja en la línea…` | A formula is not closed on that line |
+| `la segunda opinión necesita…` | Run the two commands in the message |
+| `EL VERIFICADOR NO ESTÁ DE ACUERDO` | This is a bug in chejov: please open an issue |
 
-Las dudas y los fallos, en los [issues](https://github.com/igarbayo/chejov/issues), con el mensaje completo y, si puede ser, un trozo de texto que lo repita. Para pasar las pruebas: `py -3 -m unittest discover -s tests -t .`
+Questions and bugs go to the [issues](https://github.com/igarbayo/chejov/issues), with the full message and, if you can, a bit of text that reproduces it. To run the tests: `py -3 -m unittest discover -s tests -t .`
 
-## Licencia
+## License
 
-[AGPL-3.0-or-later](LICENSE), © 2026 Ignacio Garbayo Fernández, sin garantías. Puedes usarlo, cambiarlo y compartirlo; si distribuyes una versión modificada o la ofreces por internet, tienes que publicar su código. Tus textos y los informes que saques son tuyos.
+[AGPL-3.0](LICENSE) or later, © 2026 Ignacio Garbayo Fernández, with no warranty. You can use it, change it and share it. If you distribute a modified version, or offer one over the internet, you have to publish its code. Your texts and the reports you get are yours.
 
-Las tablas de `datos/referencia/` salen de la Wikipedia y van con [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). Los diccionarios de [FreeLing](https://github.com/TALP-UPC/FreeLing) y el modelo se descargan aparte, cada uno con su licencia. El detalle está en [docs/COMPONENTS_LICENSE.md](docs/COMPONENTS_LICENSE.md).
+The tables in `datos/referencia/` come from Wikipedia and are under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The [FreeLing](https://github.com/TALP-UPC/FreeLing) dictionaries and the model are downloaded separately, each with its own license. See [docs/COMPONENTS_LICENSE.md](docs/COMPONENTS_LICENSE.md) for the details.
