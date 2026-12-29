@@ -1,5 +1,10 @@
 # chejov
 
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/cover-dark.svg">
+  <img alt="The word bagging is used in one sentence and only introduced in the next one." src="docs/cover-light.svg">
+</picture>
+
 [![tests](https://github.com/igarbayo/chejov/actions/workflows/probas.yml/badge.svg)](https://github.com/igarbayo/chejov/actions/workflows/probas.yml)
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
@@ -12,11 +17,6 @@ chejov checks Chekhov's rule on academic writing. It finds the concepts and the 
 
 - what is used before it is introduced, and what is introduced and never comes back;
 - the claims with nothing behind them: no citation, no table, no figure, no calculation.
-
-<picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/how-it-works-dark.svg">
-  <img alt="Your text is read, each concept is traced from where it is used to where it is introduced, and a report says what fails, where and why." src="docs/how-it-works-light.svg">
-</picture>
 
 It works like a compiler: the same text always gives the same result, and every warning has a line and a reason. It reads English, Spanish and Galician, in LaTeX, Word, Markdown, HTML, PDF or plain text. It uses no AI unless you ask for it.
 
@@ -62,6 +62,11 @@ py -3 -m chejov.revisar thesis.docx
 On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejov/informe.html`: what fails, the path of each concept through the text, and the path from each claim to its evidence.
 
 ## How it works
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/steps-dark.svg">
+  <img alt="Four steps: read, find, check and verify." src="docs/steps-light.svg">
+</picture>
 
 1. **Read.** It looks at everything the reader sees, including tables, formulas, captions and the text inside drawings.
 2. **Find.** Something is a concept because the text introduces it ("is called X"), or because it shows up far more often than in everyday language. A claim is a sentence that says how something is.

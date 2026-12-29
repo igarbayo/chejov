@@ -23,6 +23,7 @@ There is a single author, who can always move to a more permissive license later
 | What | License | In this repository |
 |---|---|---|
 | Word counts from Wikipedia (`datos/referencia/`) | CC BY-SA 4.0 | yes |
+| Inter typeface, inside the diagrams (`docs/*.svg`) | OFL-1.1 | yes, only the letters used |
 | FreeLing's Galician dictionary | CC BY-SA 3.0 | no, downloaded |
 | FreeLing's Spanish dictionary | LGPL-LR | no, downloaded |
 | FreeLing's English dictionary | AGPL, FreeLing's general license | no, downloaded |
