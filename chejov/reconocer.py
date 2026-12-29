@@ -162,6 +162,7 @@ def lectura(tex: str) -> Lectura:
     t = re.sub(r"\\begin\{(?!(?:table|figure|itemize|enumerate|center|minipage|tabular|tabularx|longtable|tikzpicture)\*?\})"
                r"[^{}]*\}(?=\[)", blanco(True, "\\begin y \\end"), t)
     t = re.sub(r"\\(begin|end)\{[^{}]*\}(?:\[[^\]]*\])?", blanco(True, "\\begin y \\end"), t)
+    t = re.sub(r"\\item(?=\[)", blanco(False, "\\item"), t)  # «\item[Sesgo]»: lo de dentro se lee
     t = re.sub(r"\\[a-zA-Z]+\*?(?:\[[^\]]*\])?", lambda m: blanco(False, m.group(0).split("[")[0])(m), t)
     return Lectura(re.sub(r"[{}~]|\\(?!_)", " ", t), tapado, limpio, sorted(zonas))
 

@@ -67,8 +67,8 @@ def entornos(tex: str) -> list[tuple[int, int, str]]:
 def verbos(doc: Documento, f, a: int, b: int) -> list:
     """Palabras que pueden ser un verbo en forma personal."""
     r, previa, antes = [], "", ""
-    for t in f.tokens:
-        if a <= t.pos < b and f.zona(t.pos) == "texto" and not ES_DECIR.match(f.texto, t.pos):
+    for t in f.entre(a, b):
+        if f.zona(t.pos) == "texto" and not ES_DECIR.match(f.texto, t.pos):
             w = t.texto.lower()
             es = [e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and e[2] in "ISM"]
             # «MentHlth: días…», «de mala saúde»: ahí no puede haber un verbo.
@@ -131,7 +131,7 @@ def oraciones(doc: Documento, fundadas=()) -> list[Oracion]:
         bib = [m.start() for m in re.finditer(r"\\begin\{thebibliography\}", f.tex)]
         cortes = sorted(set(f.oraciones) | {m.start() for m in CORTA.finditer(f.limpio)} | {len(f.tex)})
         for a, b in zip(cortes, cortes[1:]):
-            ts = [t for t in f.tokens if a <= t.pos < b and f.zona(t.pos) in ("texto", "fórmula")]
+            ts = [t for t in f.entre(a, b) if f.zona(t.pos) in ("texto", "fórmula")]
             if len(ts) < 2 or f.en_titulo(ts[0].pos) or bib and a >= bib[0] or any(x <= a < y for x, y, _ in f.fuera):
                 continue
             ini = next(k for k in range(a, b) if not f.tex[k].isspace())

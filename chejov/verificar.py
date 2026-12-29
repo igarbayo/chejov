@@ -27,6 +27,7 @@ mathit boldsymbol bm mathrm""".split()
 TITULOS = {"chapter", "section", "subsection", "subsubsection"}
 
 
+HUECO = r"(?:[^\S\n]|\n(?![ \t]*\n))+"  # entre dos palabras de un término: una línea en blanco lo parte
 NODO = re.compile(r"\\?node\b(?:\s*(?:\[[^\]]*\]|\([^)]*\)|at\b))*\s*(?=\{)")
 
 
@@ -115,7 +116,7 @@ def zonas(t: str) -> tuple[bytearray, bytearray]:
                 if orden in TITULOS:
                     f = grupos(j, 1)
                     titulo[i:f] = b"\1" * (f - i)
-                if t[j:j + 1] == "[":
+                if t[j:j + 1] == "[" and orden != "item":  # «\item[Sesgo]» se lee
                     j = t.index("]", j) + 1
             else:
                 z[i:j] = bytes([modo]) * (j - i)
@@ -187,9 +188,11 @@ def repasar(cert: dict, textos: dict[str, str], fuera: dict | None = None) -> tu
                 mal.append(f"{c}: la aparición de {y[0]}:{y[1]} no está en el texto")
         en_mate = [y for y in ap if zs[y[0]][0][y[1]] == MATE]
         for s in {" ".join(y[3].split()).lower() for y in ap if y not in en_mate}:
-            pat = re.compile(r"(?<![\w\\-])" + r"\s+".join(map(re.escape, s.split())) + r"(?![\w-])", re.I)
+            pat = re.compile(r"(?<![\w\\-])" + HUECO.join(map(re.escape, s.split())) + r"(?![\w-]|\\_)", re.I)
             for f, t in textos.items():
                 for m in pat.finditer(t):
+                    if " ".join(m[0].split()).lower() != s:  # para re.I, ϕ y φ son la misma
+                        continue
                     # Una letra suelta solo es el símbolo en una figura («n = 500»); en «kg/m» es otra cosa.
                     if len(s) == 1 and t.rfind("\\begin{textofigura}", 0, m.start()) <= t.rfind("\\end{textofigura}", 0, m.start()):
                         continue

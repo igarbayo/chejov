@@ -42,11 +42,26 @@ def sin_bibliografia(t: str) -> tuple[str, list[str]]:
     return t[:m[-1].start()], [f"No se lee desde «{m[-1][0].strip()}» hasta el final."]
 
 
+def descifrar(b: bytes) -> str:
+    """Lo que da pdftotext. Algunas versiones parten en dos las letras de las fórmulas («𝑝»), y eso no es UTF-8 válido."""
+    t = b.decode("utf-8", "surrogatepass").encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
+    return re.sub("[ﬀ-ﬆ\U0001d400-\U0001d7ff]", lambda m: unicodedata.normalize("NFKC", m[0]), t)  # «ﬁ» es una sola letra en el PDF; «𝑝», una p
+
+
+def de_txt(p: Path) -> tuple[str, list[str]]:
+    b = p.read_bytes()
+    try:
+        return b.decode("utf-8-sig"), []
+    except UnicodeDecodeError:
+        return b.decode("cp1252", "replace"), ["No está en UTF-8: se ha leído como texto antiguo de Windows. Mira que las tildes salgan bien."]
+
+
 def de_pdf(p: Path) -> str:
     """El texto por párrafos. Un PDF no dice qué es título, tabla o fórmula: se lee todo como prosa."""
     if not shutil.which("pdftotext"):
         raise ErrorEntrada("hace falta pdftotext para leer un PDF")
-    t = subprocess.run(["pdftotext", "-enc", "UTF-8", str(p), "-"], capture_output=True, check=True).stdout.decode("utf-8")
+    t = subprocess.run(["pdftotext", "-enc", "UTF-8", str(p), "-"], capture_output=True, check=True).stdout
+    t = descifrar(t)
     paginas = [[l.strip() for l in x.splitlines()] for x in t.split("\f")]
     # Cabeceras y pies: la misma primera o última línea, sin contar los números, en varias páginas.
     borde = Counter(re.sub(r"\d+", "", l) for x in paginas if (y := [l for l in x if l]) for l in {y[0], y[-1]})
@@ -55,7 +70,7 @@ def de_pdf(p: Path) -> str:
         y = [k for k, l in enumerate(x) if l]
         quita = {k for k in (y[:1] + y[-1:]) if borde[re.sub(r"\d+", "", x[k])] > 2 or x[k].isdigit()}
         ls += [l for k, l in enumerate(x) if k not in quita]
-    t = re.sub("[ﬀ-ﬆ]", lambda m: unicodedata.normalize("NFKC", m[0]), "\n".join(ls))  # «ﬁ» es una sola letra en el PDF
+    t = "\n".join(ls)
     t = re.sub(r"(\w)-\n(?=[a-záéíóúñü])", r"\1", t)  # palabra partida al final de la línea
     t = re.sub(r"(?<=[^\s.:?!])\n\n+(?=[a-záéíóúñü])", "\n", t)  # párrafo partido por el salto de página
     return escapar(t)
@@ -67,8 +82,9 @@ def convertir(p: Path) -> tuple[str, list[str]]:
         t, av = sin_bibliografia(de_pdf(p))
         return t, av + ["Un PDF no distingue títulos, tablas ni fórmulas: se ha leído todo como texto seguido."]
     if p.suffix.lower() in (".txt", ""):
-        t, av = sin_bibliografia(p.read_text(encoding="utf-8-sig"))
-        return escapar(t), av
+        t, aviso = de_txt(p)
+        t, av = sin_bibliografia(t.replace("\r\n", "\n"))
+        return escapar(t), aviso + av
     if p.suffix.lower() not in PANDOC:
         raise ErrorEntrada(f"no sé leer ficheros {p.suffix}")
     if not shutil.which("pandoc"):
@@ -78,7 +94,8 @@ def convertir(p: Path) -> tuple[str, list[str]]:
     if r.returncode:
         raise ErrorEntrada("pandoc no puede leerlo: " + r.stderr.decode("utf-8", "replace")[-500:])
     quita = Counter(l[8:].strip() for l in r.stderr.decode("utf-8", "replace").splitlines() if l.startswith("QUITADO "))
-    return r.stdout.decode("utf-8").replace("\r\n", "\n"), [f"{k} ({n}): no se lee" for k, n in quita.items()]
+    t = re.sub(r"\\item\[\$\\(?:boxtimes|square)\$\]", r"\\item", r.stdout.decode("utf-8").replace("\r\n", "\n"))  # casillas de una lista de tareas
+    return t, [f"{k} ({n}): no se lee" for k, n in quita.items()]
 
 
 def incluidos(p: Path, vistos: list[Path]) -> list[Path]:

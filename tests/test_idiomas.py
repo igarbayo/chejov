@@ -9,7 +9,7 @@ from chejov.diccionario import cargar
 from chejov.documento import Documento, ErrorEntrada, leer
 from chejov.idioma import IDIOMAS, reconocer
 from chejov.reconocer import Reconocedor
-from chejov.revisar import convertir, incluidos, preparar, sin_bibliografia
+from chejov.revisar import convertir, de_txt, descifrar, incluidos, preparar, sin_bibliografia
 
 R = {k: Reconocedor(cargar(k), IDIOMAS[k]) for k in ("es", "en")}
 
@@ -99,6 +99,23 @@ class Formatos(unittest.TestCase):
         (self.d / "doc.toml").write_text('ficheros = ["a.tex"]', encoding="utf-8")
         with self.assertRaises(ErrorEntrada):
             Documento.abrir(self.d / "doc.toml")
+
+    def test_letras_de_formula_partidas(self):
+        self.assertEqual(descifrar("el árbol ﬁno".encode() + b" con \xed\xa0\xb5\xed\xb1\x9d y \xed\xa0\xb5."), "el árbol fino con p y \ufffd.")
+
+    def test_txt_antiguo(self):
+        (self.d / "a.txt").write_bytes("La regresión.".encode("cp1252"))
+        t, avisos = de_txt(self.d / "a.txt")
+        self.assertEqual((t, len(avisos)), ("La regresión.", 1))
+        (self.d / "a.txt").write_text("La regresión.", encoding="utf-8")
+        self.assertEqual(de_txt(self.d / "a.txt"), ("La regresión.", []))
+
+    @unittest.skipUnless(shutil.which("pandoc"), "hace falta pandoc")
+    def test_casillas(self):
+        (self.d / "a.md").write_text("- [x] Hecho.\n- [ ] Falta.\n", encoding="utf-8")
+        t, _ = convertir(self.d / "a.md")
+        self.assertNotIn("$", t)
+        self.assertIn("Falta.", t)
 
     @unittest.skipUnless(shutil.which("pandoc"), "hace falta pandoc")
     def test_markdown(self):

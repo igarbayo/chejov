@@ -5,8 +5,9 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from chejov.automatico import completar
 from chejov.comprobar import analizar
-from chejov.conceptos import ancla, apariciones, cargar_decisiones, fichas, guardar_decisiones, terminos, validar
+from chejov.conceptos import ancla, apariciones, cargar_decisiones, fichas, guardar_decisiones, terminos, vacias, validar
 from chejov.diccionario import cargar
 from chejov.documento import Documento, ErrorEntrada, leer
 from chejov.reconocer import Reconocedor, tapar
@@ -58,6 +59,15 @@ class Criterios(unittest.TestCase):
 
     def test_titulo_no_es_uso(self):
         self.ver("\\section{Bagging}\nChámase \\emph{bagging}.\n\n\\section{Bagging}", [("retomar", "bagging")])
+
+    def test_el_verificador_lee_lo_mismo(self):
+        for t in ("Chámase \\emph{odds ratio}.\n\nÚsase o odds ratio.\n\nOdds\n\nRatio", "Chámase \\emph{AUC}.\n\nÚsase AUC e AUC\\_test.",
+                  "Chámase \\emph{bagging}.\n\n\\begin{itemize}\\item[bagging] Úsase.\\end{itemize}", "Chámase \\emph{φa}.\n\nÚsase φa e ϕa."):
+            doc = abrir(t)
+            d, pistas, _ = completar(doc, vacias())
+            r = analizar(doc, d, pistas)
+            self.assertTrue(r["conceptos"], t)
+            self.assertEqual(repasar(r, {f.nombre: f.tex for f in doc.fs})[0], [], t)
 
     def test_retomar(self):
         self.ver("Chámase \\emph{bagging}. Úsase bagging.", [("retomar", "bagging")])

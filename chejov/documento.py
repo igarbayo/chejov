@@ -3,7 +3,7 @@ import hashlib
 import json
 import re
 import tomllib
-from bisect import bisect_right
+from bisect import bisect_left, bisect_right
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -61,6 +61,11 @@ class Fichero:
     def tramo(self, inicios: list, pos: int) -> tuple[int, int]:
         i = bisect_right(inicios, pos) - 1
         return inicios[i], inicios[i + 1] if i + 1 < len(inicios) else len(self.tex)
+
+    def entre(self, a: int, b: int) -> list:
+        """Las palabras que empiezan en [a, b). Están en orden: se buscan sin recorrer todo el texto."""
+        i, j = (bisect_left(self.tokens, x, key=lambda t: t.pos) for x in (a, b))
+        return self.tokens[i:j]
 
     def en_titulo(self, pos: int) -> bool:
         return any(a <= pos < b for a, b, _, _ in self.titulos)
