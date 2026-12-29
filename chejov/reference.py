@@ -13,29 +13,30 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
-DATOS = Path(__file__).resolve().parent.parent / "data" / "reference"
-MINIMO = 4  # con menos artículos la palabra cuenta como si no estuviera
+DATA = Path(__file__).resolve().parent.parent / "data" / "reference"
+MINIMUM = 4  # with fewer articles, the word counts as if it were not there
 
 
 @lru_cache
-def cargar(idioma: str) -> tuple[int, dict]:
+def load(language: str) -> tuple[int, dict]:
     """(number of articles, word -> articles it appears in)."""
-    t = gzip.decompress((DATOS / f"{idioma}.tsv.gz").read_bytes()).decode("utf-8").splitlines()
+    t = gzip.decompress((DATA / f"{language}.tsv.gz").read_bytes()).decode("utf-8").splitlines()
     return int(t[0]), {p: int(n) for p, n in (x.split("\t") for x in t[1:])}
 
 
-def contar(volcado: Path, segundos: int = 90) -> tuple[int, Counter]:
-    df, n, resto, t0 = Counter(), 0, "", time.time()
+def count_words(dump: Path, seconds: int = 90) -> tuple[int, Counter]:
+    """(articles, word -> articles it appears in), from the beginning of a Wikipedia dump."""
+    df, n, rest, t0 = Counter(), 0, "", time.time()
     d, dec = bz2.BZ2Decompressor(), codecs.getincrementaldecoder("utf-8")("ignore")
-    with open(volcado, "rb") as f:
-        while (b := f.read(1 << 20)) and time.time() - t0 < segundos:
+    with open(dump, "rb") as f:
+        while (b := f.read(1 << 20)) and time.time() - t0 < seconds:
             while b:
-                resto += dec.decode(d.decompress(b))
+                rest += dec.decode(d.decompress(b))
                 b = d.unused_data if d.eof else b""
                 if d.eof:
                     d = bz2.BZ2Decompressor()
-            *paginas, resto = resto.split("</page>")
-            for x in paginas:
+            *pages, rest = rest.split("</page>")
+            for x in pages:
                 t = re.search(r"<text[^>]*>(.*?)</text>", x, re.S)
                 if "<ns>0</ns>" not in x or "<redirect" in x or not t:
                     continue
@@ -47,12 +48,12 @@ def contar(volcado: Path, segundos: int = 90) -> tuple[int, Counter]:
 
 
 def main() -> None:
-    idioma, volcado = sys.argv[1], Path(sys.argv[2])
-    n, df = contar(volcado)
-    DATOS.mkdir(parents=True, exist_ok=True)
-    t = "\n".join([str(n), *(f"{p}\t{k}" for p, k in sorted(df.items()) if k >= MINIMO)]) + "\n"
-    (DATOS / f"{idioma}.tsv.gz").write_bytes(gzip.compress(t.encode("utf-8"), 9, mtime=0))
-    print(idioma, n, "articles;", t.count("\n") - 1, "words")
+    language, dump = sys.argv[1], Path(sys.argv[2])
+    n, df = count_words(dump)
+    DATA.mkdir(parents=True, exist_ok=True)
+    t = "\n".join([str(n), *(f"{p}\t{k}" for p, k in sorted(df.items()) if k >= MINIMUM)]) + "\n"
+    (DATA / f"{language}.tsv.gz").write_bytes(gzip.compress(t.encode("utf-8"), 9, mtime=0))
+    print(language, n, "articles;", t.count("\n") - 1, "words")
 
 
 if __name__ == "__main__":

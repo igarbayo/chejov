@@ -3,8 +3,8 @@ import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .dictionary import cargar
-from .recognize import Reconocedor, tapar
+from .dictionary import load
+from .recognize import Recognizer, hide
 
 
 def main() -> None:
@@ -13,37 +13,37 @@ def main() -> None:
     a.add_argument("--output", type=Path, required=True)
     x = a.parse_args()
     x.output.mkdir(parents=True, exist_ok=True)
-    r, clases, tapado = Reconocedor(cargar()), Counter(), Counter()
+    r, kinds, hidden = Recognizer(load()), Counter(), Counter()
     docs = []
     for f in x.tex:
-        t, c = tapar(f.read_text(encoding="utf-8"))
-        tapado += c
+        t, c = hide(f.read_text(encoding="utf-8"))
+        hidden += c
         docs.append((f, t, r.tokens(t)))
-    formas = {k.texto.lower() for _, _, ks in docs for k in ks}
-    filas, usos, primera, aparte, maximos = defaultdict(set), Counter(), {}, Counter(), set()
+    forms = {k.text.lower() for _, _, ks in docs for k in ks}
+    rows, uses, first, set_apart, maximal = defaultdict(set), Counter(), {}, Counter(), set()
     for f, t, ks in docs:
-        clases.update(k.clase for k in ks)
-        aparte.update((k.clase, k.texto.lower()) for k in ks if k.clase != "nominal")
-        for s in r.sintagmas(t, ks):
-            frase = " ".join(k.texto.lower() for k in s)
-            maximos.add(frase)
+        kinds.update(k.kind for k in ks)
+        set_apart.update((k.kind, k.text.lower()) for k in ks if k.kind != "nominal")
+        for s in r.phrases(t, ks):
+            sentence = " ".join(k.text.lower() for k in s)
+            maximal.add(sentence)
             for k in s:
-                if k.clase == "nominal":
-                    l = r.lema(k.texto, formas)
-                    filas[l].add(frase)
-                    usos[l] += 1
-                    primera.setdefault(l, f"{f.parent.name}/{f.name}:{t.count(chr(10), 0, k.pos) + 1}")
+                if k.kind == "nominal":
+                    l = r.lemma(k.text, forms)
+                    rows[l].add(sentence)
+                    uses[l] += 1
+                    first.setdefault(l, f"{f.parent.name}/{f.name}:{t.count(chr(10), 0, k.pos) + 1}")
     with open(x.output / "words.tsv", "w", encoding="utf-8", newline="\n") as g:
         g.write("decision\tword\tuses\tfirst\tphrases\n")
-        for l in sorted(filas, key=lambda l: (-usos[l], l)):
-            g.write(f"\t{l}\t{usos[l]}\t{primera[l]}\t{' | '.join(sorted(filas[l]))}\n")
+        for l in sorted(rows, key=lambda l: (-uses[l], l)):
+            g.write(f"\t{l}\t{uses[l]}\t{first[l]}\t{' | '.join(sorted(rows[l]))}\n")
     with open(x.output / "discarded.tsv", "w", encoding="utf-8", newline="\n") as g:
         g.write("reason\twhat\ttimes\n")
-        aparte.update({("hidden", k): n for k, n in tapado.items()})
-        for (m, k), n in sorted(aparte.items(), key=lambda z: (z[0][0], -z[1], z[0][1])):
+        set_apart.update({("hidden", k): n for k, n in hidden.items()})
+        for (m, k), n in sorted(set_apart.items(), key=lambda z: (z[0][0], -z[1], z[0][1])):
             g.write(f"{m}\t{k}\t{n}\n")
-    print(f"words read {sum(clases.values())}: {dict(sorted(clases.items()))}")
-    print(f"words to classify {len(filas)}; maximal phrases {len(maximos)}; discarded forms {len(aparte)}")
+    print(f"words read {sum(kinds.values())}: {dict(sorted(kinds.items()))}")
+    print(f"words to classify {len(rows)}; maximal phrases {len(maximal)}; discarded forms {len(set_apart)}")
 
 
 if __name__ == "__main__":

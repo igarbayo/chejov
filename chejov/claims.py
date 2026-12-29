@@ -11,265 +11,277 @@ import re
 from collections import defaultdict
 from dataclasses import dataclass, field
 
-from .document import Documento, ErrorEntrada
-from .recognize import cerrar_llave
+from .document import Document, InputError
+from .recognize import close_brace
 
-FUERTE, DEBIL = "strong", "weak"
+STRONG, WEAK = "strong", "weak"
 S = r"[\s\x00\x01]"
 
-NOTA_AUTOR = re.compile(r"\\(?:pendente|pendiente|todo|nota|fixme)\s*(?:\[[^\]]*\])?\{", re.I)
-# Pruebas que se ven sin órdenes de LaTeX: «[12]», «(Breiman, 2001)», «Breiman et al. (2001)», «táboa 3».
-CITA_VISTA = re.compile(r"(?<!interval )(?<!intervalo )\[[1-9]\d*(?:\s*[,;–-]\s*\d+)*\]|\([^()]*[A-ZÁÉÍÓÚÑ][^()]*\b(?:1[89]|20)\d\d[a-z]?\b[^()]*\)|[A-ZÁÉÍÓÚÑ]\w+(?: et al\.?,?| (?:y|e|and|&) [A-ZÁÉÍÓÚÑ]\w+)?\s\((?:1[89]|20)\d\d[a-z]?\)")
-VISTA = re.compile(r"\b(?:t[áa]boa|tabla|table|figura|figure|fig\.)\s(\d+)", re.I)
-ENTORNO = re.compile(r"\\begin\{(figure|table|equation|align|gather|multline|eqnarray|theorem|lemma|proposition|corollary|definition|proof)\*?\}"
+AUTHOR_NOTE = re.compile(r"\\(?:pendente|pendiente|todo|nota|fixme)\s*(?:\[[^\]]*\])?\{", re.I)
+# Evidence visible without LaTeX commands: "[12]", "(Breiman, 2001)", "Breiman et al. (2001)", "table 3".
+VISIBLE_CITATION = re.compile(r"(?<!interval )(?<!intervalo )\[[1-9]\d*(?:\s*[,;–-]\s*\d+)*\]|\([^()]*[A-ZÁÉÍÓÚÑ][^()]*\b(?:1[89]|20)\d\d[a-z]?\b[^()]*\)|[A-ZÁÉÍÓÚÑ]\w+(?: et al\.?,?| (?:y|e|and|&) [A-ZÁÉÍÓÚÑ]\w+)?\s\((?:1[89]|20)\d\d[a-z]?\)")
+VISIBLE_REF = re.compile(r"\b(?:t[áa]boa|tabla|table|figura|figure|fig\.)\s(\d+)", re.I)
+ENVIRONMENT = re.compile(r"\\begin\{(figure|table|equation|align|gather|multline|eqnarray|theorem|lemma|proposition|corollary|definition|proof)\*?\}"
                      r".*?\\end\{\1\*?\}", re.S)
-NOMBRE = {"figure": "figure", "table": "table", "theorem": "theorem", "lemma": "lemma", "proposition": "proposition",
+NAME = {"figure": "figure", "table": "table", "theorem": "theorem", "lemma": "lemma", "proposition": "proposition",
           "corollary": "corollary", "definition": "definition", "proof": "proof"}
-# En un PDF el pie es texto corrido: «Figura 4.4: Clasificación dunha nube de puntos».
-PIE = re.compile(r"^(?:figura|figure|fig\.|t[áa]boa|tabla|table|cadro|cuadro)\s\d[\d.]*\s?[:.]", re.I)
-# «A táboa 2 mostra os erros» dice qué hay en la tabla; «mostra que o erro baixa» ya afirma algo.
-SENALA = re.compile(r"^(?:(?:the|a|la|o|el) )?(?:t[áa]boa|tabla|table|figura|figure)\s[\d. ]*(?:mostra|amosa|recolle|presenta|resume|muestra|recoge|shows|presents|lists|gives|summari[sz]es|reports)"
+# In a PDF the caption is running text: "Figure 4.4: Classification of a point cloud".
+CAPTION = re.compile(r"^(?:figura|figure|fig\.|t[áa]boa|tabla|table|cadro|cuadro)\s\d[\d.]*\s?[:.]", re.I)
+# "Table 2 shows the errors" says what is in the table; "shows that the error drops" already claims something.
+POINTS_AT = re.compile(r"^(?:(?:the|a|la|o|el) )?(?:t[áa]boa|tabla|table|figura|figure)\s[\d. ]*(?:mostra|amosa|recolle|presenta|resume|muestra|recoge|shows|presents|lists|gives|summari[sz]es|reports)"
                     r"\s(?!que\b|that\b|how\b)|\b(?:is|are) (?:given|shown|listed|presented|reported) in\b", re.I)
-ES_DECIR = re.compile(r"(?:é|es)\s+(?:dicir|decir)\b", re.I)
-PLAN = re.compile(r"^\w+[aei]ra(?:n)?se$|^se \w+[aei]rán?$")  # «analizaranse»: lo que se va a hacer
-RELATIVO = re.compile(r"\b(?:que|cal|cales|cual|cuales|cux[oa]s?|cuy[oa]s?|which|whose)\b", re.I)
-CORTA = re.compile(r"\\(?:item|begin|end|caption)\b")
-CIFRA = re.compile(r"(?<![\w.,\\])\d+(?:(?:\{,\}|\\,|[.,])\d+)*(?![\w])")
+THAT_IS = re.compile(r"(?:é|es)\s+(?:dicir|decir)\b", re.I)
+PLAN = re.compile(r"^\w+[aei]ra(?:n)?se$|^se \w+[aei]rán?$")  # «analizaranse» (will be analysed): what is going to be done
+RELATIVE = re.compile(r"\b(?:que|cal|cales|cual|cuales|cux[oa]s?|cuy[oa]s?|which|whose)\b", re.I)
+SPLIT = re.compile(r"\\(?:item|begin|end|caption)\b")
+NUMBER = re.compile(r"(?<![\w.,\\])\d+(?:(?:\{,\}|\\,|[.,])\d+)*(?![\w])")
 
 
 @dataclass
-class Oracion:
+class Sentence:
+    """A sentence of the text, with its kind, its support and its path to the evidence."""
+
     i: int
-    ini: int
-    fin: int
-    clase: str                                   # afirmación | definición | supuesto | del texto | paso | pregunta | nota | sin verbo
-    tipos: list = field(default_factory=list)
-    apoyos: list = field(default_factory=list)   # (fuerza, qué, ini, fin) con posiciones en el fichero
-    de: list = field(default_factory=list)       # oraciones de las que hereda: (índice, por qué)
-    sueltas: list = field(default_factory=list)  # cifras escritas a mano que no salen en ninguna tabla ni figura
-    estado: str = ""                             # fundada | débil | sin fundar
-    camino: list = field(default_factory=list)   # índices hasta la prueba
+    start: int
+    end: int
+    kind: str                                   # claim | definition | assumption | about the text | step | question | note | no verb
+    types: list = field(default_factory=list)
+    support: list = field(default_factory=list)   # (strength, what, start, end) with positions in the file
+    inherits_from: list = field(default_factory=list)       # sentences it inherits from: (index, why)
+    loose: list = field(default_factory=list)  # numbers typed by hand that appear in no table or figure
+    state: str = ""                             # supported | weak | unsupported
+    path: list = field(default_factory=list)   # indices up to the evidence
 
 
-def numero(s: str, miles: str = ".") -> str:
+def normal_number(s: str, thousands: str = ".") -> str:
     """The same number, however it is written: 42\\,484 = 42.484, 0{,}25 = 0.25. In English, 42,484."""
     s = s.replace("\\,", "").replace("{,}", ",")
-    if re.fullmatch(r"[1-9]\d{0,2}(?:\%s\d{3})+" % miles, s):
-        s = s.replace(miles, "")
+    if re.fullmatch(r"[1-9]\d{0,2}(?:\%s\d{3})+" % thousands, s):
+        s = s.replace(thousands, "")
     return s.replace(",", ".")
 
 
-def entornos(tex: str) -> list[tuple[int, int, str]]:
-    r = [(*m.span(), m[1]) for m in ENTORNO.finditer(tex)]
-    return r + [(m.start() + 1, m.end(), m[1]) for a, b, _ in r for m in [ENTORNO.search(tex, a + 1, b)] if m]
+def environments(tex: str) -> list[tuple[int, int, str]]:
+    """The LaTeX environments that matter, also when nested: (start, end, name)."""
+    r = [(*m.span(), m[1]) for m in ENVIRONMENT.finditer(tex)]
+    return r + [(m.start() + 1, m.end(), m[1]) for a, b, _ in r for m in [ENVIRONMENT.search(tex, a + 1, b)] if m]
 
 
-def verbos(doc: Documento, f, a: int, b: int) -> list:
+def finite_verbs(doc: Document, f, a: int, b: int) -> list:
     """Words that can be a finite verb."""
-    r, previa, antes = [], "", ""
-    for t in f.entre(a, b):
-        if f.zona(t.pos) == "text" and not ES_DECIR.match(f.texto, t.pos):
-            w = t.texto.lower()
-            es = [e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and e[2] in "ISM"]
-            # «MentHlth: días…», «de mala saúde»: ahí no puede haber un verbo.
-            solo_nombre = re.search(r":\W*$", f.texto[max(a, t.pos - 4):t.pos]) or antes in doc.l.deter | doc.l.enlace and previa in doc.r.d \
-                and all(e[0] == "A" for _, e in doc.r.d[previa])
-            if t.clase == "verb" and (es or w not in doc.r.d) or w not in doc.r.d and doc.l.paso.fullmatch(w) or t.clase == "function" and es and w not in ("para", "como", "entre", "sobre", "baixo", "bajo") \
-                    or t.clase == "nominal" and nosotros(doc, w) and previa not in doc.l.deter \
-                    or t.clase == "nominal" and es and not solo_nombre and previa not in doc.l.deter | doc.l.enlace and not re.search(r"\d\W*$", f.texto[max(a, t.pos - 4):t.pos]):
-                r.append((t.clase == "nominal", len(r), w))
-            antes, previa = previa, w
-    return [w for *_, w in sorted(r)]  # antes los que solo pueden ser verbo
+    r, previous, before = [], "", ""
+    for t in f.tokens_between(a, b):
+        if f.zone(t.pos) == "text" and not THAT_IS.match(f.text, t.pos):
+            w = t.text.lower()
+            verb_tags = [e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and e[2] in "ISM"]
+            known, after_link = w in doc.r.d, previous in doc.l.determiners | doc.l.links
+            tail = f.text[max(a, t.pos - 4):t.pos]
+            # "MentHlth: days…", "of poor health": there cannot be a verb there.
+            only_noun = re.search(r":\W*$", tail) or before in doc.l.determiners | doc.l.links and previous in doc.r.d \
+                and all(e[0] == "A" for _, e in doc.r.d[previous])
+            if (t.kind == "verb" and (verb_tags or not known)
+                    or not known and doc.l.step.fullmatch(w)
+                    or t.kind == "function" and verb_tags and w not in ("para", "como", "entre", "sobre", "baixo", "bajo")
+                    or t.kind == "nominal" and is_we_form(doc, w) and previous not in doc.l.determiners
+                    or t.kind == "nominal" and verb_tags and not only_noun and not after_link and not re.search(r"\d\W*$", tail)):
+                r.append((t.kind == "nominal", len(r), w))
+            before, previous = previous, w
+    return [w for *_, w in sorted(r)]  # first the ones that can only be verbs
 
 
-def principal(doc: Documento, f, a: int, b: int, vs: list) -> bool:
+def has_main_verb(doc: Document, f, a: int, b: int, vs: list) -> bool:
     """It has a verb of its own. "Area in which the distance is smaller" only has one in the relative clause: a fragment, it says nothing."""
-    m = RELATIVO.search(f.texto, a, b)
-    return len(vs) > 1 or bool(vs) and (not m or bool(verbos(doc, f, a, m.start())) or not re.search(r"\w", f.texto[a:m.start()]))
+    m = RELATIVE.search(f.text, a, b)
+    return len(vs) > 1 or bool(vs) and (not m or bool(finite_verbs(doc, f, a, m.start())) or not re.search(r"\w", f.text[a:m.start()]))
 
 
-def cabeza(doc: Documento, f, a: int, b: int) -> int:
+def main_clause_start(doc: Document, f, a: int, b: int) -> int:
     """Where the main clause starts: "given that there is error, we build an interval" says what the author does."""
-    m = doc.l.previa.match(f.texto[a:b])
+    m = doc.l.leading_clause.match(f.text[a:b])
     return a + m.end() if m else a
 
 
-def da_paso(doc: Documento, f, a: int, b: int) -> bool:
+def is_step(doc: Document, f, a: int, b: int) -> bool:
     """The step is the main clause. In "the role is essential, since it is used…" another verb is in charge."""
-    c = cabeza(doc, f, a, b)
-    m = doc.l.paso.search(f.texto[c:b])
+    c = main_clause_start(doc, f, a, b)
+    m = doc.l.step.search(f.text[c:b])
     if not m:
-        m = doc.l.paso.search(f.texto[a:b])
+        m = doc.l.step.search(f.text[a:b])
         return bool(m) and not m[0].lower().startswith("se ")
-    return not (m[0].lower().startswith("se ") and any(doc.r.d.get(w) and not nombre(doc, w) for w in verbos(doc, f, c, c + m.start())))
+    return not (m[0].lower().startswith("se ") and any(doc.r.d.get(w) and not name(doc, w) for w in finite_verbs(doc, f, c, c + m.start())))
 
 
-def nosotros(doc: Documento, w: str) -> bool:
+def is_we_form(doc: Document, w: str) -> bool:
     """«calculamos» (we compute): the author does it. Verbs that can only be first person plural."""
-    es = {e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and len(e) > 5 and e[2] in "ISM"}
-    return bool(es) and all(e[4:6] == "1P" for e in es)
+    verb_tags = {e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and len(e) > 5 and e[2] in "ISM"}
+    return bool(verb_tags) and all(e[4:6] == "1P" for e in verb_tags)
 
 
-def nombre(doc: Documento, w: str) -> bool:
+def name(doc: Document, w: str) -> bool:
+    """Whether the dictionary lists the word as a noun, an adjective or an infinitive."""
     return any(e[0] in "NA" or e[:3] == "VMN" for _, e in doc.r.d.get(w, ()))
 
 
-def oraciones(doc: Documento, fundadas=()) -> list[Oracion]:
+def sentences(doc: Document, supported=()) -> list[Sentence]:
+    """Every sentence of the document, already classified and linked. `supported` is what doc.toml declares."""
     r = []
-    cifras: dict = {}   # cifra -> dónde sale en una tabla o figura
-    clases_etiqueta, env = {}, {}
+    numbers: dict = {}   # number -> where it appears in a table or figure
+    label_kinds, envs = {}, {}
     for i, f in enumerate(doc.fs):
-        env[i] = entornos(re.sub(r"(?m)(?<!\\)%.*$", lambda m: " " * len(m[0]), f.tex))
-        for a, b, t in f.zonas:
+        envs[i] = environments(re.sub(r"(?m)(?<!\\)%.*$", lambda m: " " * len(m[0]), f.tex))
+        for a, b, t in f.zones:
             if t in ("table", "figure"):
-                for m in CIFRA.finditer(f.tex, a, b):
-                    cifras.setdefault(numero(m[0], doc.l.miles), (i, m.start(), t))
-        for e, p in f.etiquetas.items():
-            d = [(y - x, t) for x, y, t in env[i] if x <= p < y]
-            clases_etiqueta[e] = NOMBRE.get(min(d)[1], "equation") if d else "section"
+                for m in NUMBER.finditer(f.tex, a, b):
+                    numbers.setdefault(normal_number(m[0], doc.l.thousands), (i, m.start(), t))
+        for e, p in f.labels.items():
+            d = [(y - x, t) for x, y, t in envs[i] if x <= p < y]
+            label_kinds[e] = NAME.get(min(d)[1], "equation") if d else "section"
     for i, f in enumerate(doc.fs):
         bib = [m.start() for m in re.finditer(r"\\begin\{thebibliography\}", f.tex)]
-        cortes = sorted(set(f.oraciones) | {m.start() for m in CORTA.finditer(f.limpio)} | {len(f.tex)})
-        for a, b in zip(cortes, cortes[1:]):
-            ts = [t for t in f.entre(a, b) if f.zona(t.pos) in ("text", "formula")]
-            if len(ts) < 2 or f.en_titulo(ts[0].pos) or bib and a >= bib[0] or any(x <= a < y for x, y, _ in f.fuera):
+        cuts = sorted(set(f.sentences) | {m.start() for m in SPLIT.finditer(f.cleaned)} | {len(f.tex)})
+        for a, b in zip(cuts, cuts[1:]):
+            ts = [t for t in f.tokens_between(a, b) if f.zone(t.pos) in ("text", "formula")]
+            if len(ts) < 2 or f.in_heading(ts[0].pos) or bib and a >= bib[0] or any(x <= a < y for x, y, _ in f.skipped):
                 continue
-            ini = next(k for k in range(a, b) if not f.tex[k].isspace())
-            fin = a + len(f.tex[a:b].rstrip())
-            if m := re.search(r"(?:\\item\s*)?\\\w+\{$|\\item\s+$", f.tex[max(0, ini - 24):ini]):
-                ini -= len(m[0])  # «\texttt{Age} crece»: la orden va con su palabra
-            r.append(leer(doc, i, ini, fin, env[i], clases_etiqueta, cifras))
-    enlazar(doc, r)
-    fijar(r)
-    if fundadas:
-        perdonar(doc, r, fundadas)
-        fijar(r)
-    flojas(doc, r)
+            start = next(k for k in range(a, b) if not f.tex[k].isspace())
+            end = a + len(f.tex[a:b].rstrip())
+            if m := re.search(r"(?:\\item\s*)?\\\w+\{$|\\item\s+$", f.tex[max(0, start - 24):start]):
+                start -= len(m[0])  # "\texttt{Age} grows": the command goes with its word
+            r.append(read(doc, i, start, end, envs[i], label_kinds, numbers))
+    link_sentences(doc, r)
+    propagate(r)
+    if supported:
+        accept_exceptions(doc, r, supported)
+        propagate(r)
+    weak_ones(doc, r)
     return r
 
 
-def leer(doc, i, a, b, env, clases_etiqueta, cifras) -> Oracion:
+def read(doc, i, a, b, envs, label_kinds, numbers) -> Sentence:
+    """Classifies one sentence and collects its evidence and its hints. The first rule that matches wins."""
     f, l = doc.fs[i], doc.l
-    texto = " ".join(re.sub(r"[\x00\x01]", " ", f.texto[a:b]).lower().split())
-    crudo = re.sub(r"(?m)(?<!\\)%.*$", lambda m: " " * len(m[0]), f.tex[a:b])
-    dentro = {t for x, y, t in env if x <= a and b <= y}
-    pie = "\\caption" in f.limpio[max(0, a - 1):a + 9]
-    vs = verbos(doc, f, a, b)
-    suyo = (verbos(doc, f, cabeza(doc, f, a, b), b) or vs or [""])[0]  # el verbo de la principal
-    # «Para comprobalo, engádese unha» es un paso; «se x aumenta, a odds multiplícase» lleva sujeto y dice lo que pasa.
-    abre = suyo == (vs or [""])[0] or f.texto[cabeza(doc, f, a, b):b].lower().lstrip(" \n\x00\x01").startswith(suyo)
-    o = Oracion(i, a, b, "claim")
-    o.tipos = [t for t, p in l.tipos if p.search(texto)]
-    sin_refs = re.sub(r"\\(?:eq)?ref\{[^{}]*\}|\\cite(?:\[[^\]]*\])?\{[^{}]*\}", lambda m: " " * len(m[0]), crudo)
-    if l.cuanto.search(sin_refs):
-        o.tipos.insert(0, "number")
-    o.tipos = o.tipos or ["fact"]
-    if any(m.start() <= a < cerrar_llave(f.tex, m.end() - 1) for m in NOTA_AUTOR.finditer(f.tex, max(0, a - 2000), a + 40)):
-        o.clase = "note"
-    elif texto.endswith("?") or l.indirecta.search(texto):
-        o.clase = "question"
-    elif not vs or PIE.match(texto):
-        o.clase = "no verb"
-    elif "definition" in dentro or l.define.search(texto):
-        o.clase = "definition"
-    elif l.supon.search(texto):
-        o.clase = "assumption"
-    elif SENALA.search(texto):
-        o.clase = "about the text"
-    elif l.propio.search(texto) and not l.informa.search(texto):
-        o.clase = "about the text"
-    elif not l.informa.search(texto) and (PLAN.match(suyo) and abre or nosotros(doc, suyo) and not l.somos.match(suyo)):
-        o.clase = "step"
-    elif not pie and not l.informa.search(texto) and (l.paso.search(suyo) and abre or da_paso(doc, f, a, b)) and not l.resulta.match(suyo) and not {"comparison", "judgement"} & set(o.tipos):
-        o.clase = "step"
-    elif not principal(doc, f, a, b, vs):
-        o.clase = "no verb"
+    text = " ".join(re.sub(r"[\x00\x01]", " ", f.text[a:b]).lower().split())
+    raw = re.sub(r"(?m)(?<!\\)%.*$", lambda m: " " * len(m[0]), f.tex[a:b])
+    inside = {t for x, y, t in envs if x <= a and b <= y}
+    caption = "\\caption" in f.cleaned[max(0, a - 1):a + 9]
+    vs = finite_verbs(doc, f, a, b)
+    main_verb = (finite_verbs(doc, f, main_clause_start(doc, f, a, b), b) or vs or [""])[0]  # the verb of the main clause
+    # "To check it, one is added" is a step; "if x grows, the odds multiply" has a subject and says what happens.
+    opens = main_verb == (vs or [""])[0] or f.text[main_clause_start(doc, f, a, b):b].lower().lstrip(" \n\x00\x01").startswith(main_verb)
+    o = Sentence(i, a, b, "claim")
+    o.types = [t for t, p in l.types if p.search(text)]
+    without_refs = re.sub(r"\\(?:eq)?ref\{[^{}]*\}|\\cite(?:\[[^\]]*\])?\{[^{}]*\}", lambda m: " " * len(m[0]), raw)
+    if l.quantity.search(without_refs):
+        o.types.insert(0, "number")
+    o.types = o.types or ["fact"]
+    if any(m.start() <= a < close_brace(f.tex, m.end() - 1) for m in AUTHOR_NOTE.finditer(f.tex, max(0, a - 2000), a + 40)):
+        o.kind = "note"
+    elif text.endswith("?") or l.indirect.search(text):
+        o.kind = "question"
+    elif not vs or CAPTION.match(text):
+        o.kind = "no verb"
+    elif "definition" in inside or l.defines.search(text):
+        o.kind = "definition"
+    elif l.supposes.search(text):
+        o.kind = "assumption"
+    elif POINTS_AT.search(text):
+        o.kind = "about the text"
+    elif l.self_reference.search(text) and not l.informs.search(text):
+        o.kind = "about the text"
+    elif not l.informs.search(text) and (PLAN.match(main_verb) and opens or is_we_form(doc, main_verb) and not l.we_state.match(main_verb)):
+        o.kind = "step"
+    elif (not caption and not l.informs.search(text) and not l.happens.match(main_verb)
+          and not {"comparison", "judgement"} & set(o.types)
+          and (l.step.search(main_verb) and opens or is_step(doc, f, a, b))):
+        o.kind = "step"
+    elif not has_main_verb(doc, f, a, b, vs):
+        o.kind = "no verb"
 
-    # Pruebas.
-    for m in re.finditer(r"\\cite(?:\[[^\]]*\])?\{[^{}]*\}", crudo):
-        o.apoyos.append((FUERTE, "citation", a + m.start(), a + m.end()))
-    for m in re.finditer(r"\\(?:eqref|autoref|[cC]ref|ref)\{([^{}]*)\}", crudo):
+    # Evidence.
+    for m in re.finditer(r"\\cite(?:\[[^\]]*\])?\{[^{}]*\}", raw):
+        o.support.append((STRONG, "citation", a + m.start(), a + m.end()))
+    for m in re.finditer(r"\\(?:eqref|autoref|[cC]ref|ref)\{([^{}]*)\}", raw):
         for e in m[1].split(","):
-            c = clases_etiqueta.get(e.strip(), "section")
-            o.apoyos.append((DEBIL if c in ("section", "definition") else FUERTE, c, a + m.start(), a + m.end()))
-    visto = re.sub(r"[\x00\x01]", " ", f.texto[a:b])
-    for m in CITA_VISTA.finditer(visto):
-        o.apoyos.append((FUERTE, "citation", a + m.start(), a + m.end()))
-    for m in VISTA.finditer(visto):
-        o.apoyos.append((FUERTE, "table" if m[0][0] in "tT" else "figure", a + m.start(), a + m.end()))
-    for x, y, _, _ in f.calculos:
+            c = label_kinds.get(e.strip(), "section")
+            o.support.append((WEAK if c in ("section", "definition") else STRONG, c, a + m.start(), a + m.end()))
+    visible = re.sub(r"[\x00\x01]", " ", f.text[a:b])
+    for m in VISIBLE_CITATION.finditer(visible):
+        o.support.append((STRONG, "citation", a + m.start(), a + m.end()))
+    for m in VISIBLE_REF.finditer(visible):
+        o.support.append((STRONG, "table" if m[0][0] in "tT" else "figure", a + m.start(), a + m.end()))
+    for x, y, _, _ in f.computed:
         if a <= x < b:
-            o.apoyos.append((FUERTE, "computed number", x, y))
-    if pie:
-        k = next((t for t in ("figure", "table") if t in dentro), None)
+            o.support.append((STRONG, "computed number", x, y))
+    if caption:
+        k = next((t for t in ("figure", "table") if t in inside), None)
         if k:
-            o.apoyos.append((FUERTE, f"its own {NOMBRE[k]}", a, min(b, a + 8)))
-    if "proof" in dentro:
-        o.apoyos.append((FUERTE, "proof", a, a + 1))
-    puestas = [(x, y) for x, y, _, _ in f.calculos]
-    for m in CIFRA.finditer(sin_refs):
+            o.support.append((STRONG, f"its own {NAME[k]}", a, min(b, a + 8)))
+    if "proof" in inside:
+        o.support.append((STRONG, "proof", a, a + 1))
+    computed_spans = [(x, y) for x, y, _, _ in f.computed]
+    for m in NUMBER.finditer(without_refs):
         s, x = m[0], a + m.start()
-        if f.zona(x) == "formula" and "{,}" not in s and "\\," not in s:
-            continue  # {0,1} es un conjunto, no un decimal
-        if any(u <= x < v for u, v in puestas) or f.zona(x) in ("table", "figure", "drawing") or not re.search(r"[.,]\}?\d|\\,", s):
+        if f.zone(x) == "formula" and "{,}" not in s and "\\," not in s:
+            continue  # {0,1} is a set, not a decimal
+        if any(u <= x < v for u, v in computed_spans) or f.zone(x) in ("table", "figure", "drawing") or not re.search(r"[.,]\}?\d|\\,", s):
             continue
-        if numero(s, l.miles) in cifras:
-            j, p, z = cifras[numero(s, l.miles)]
-            o.apoyos.append((FUERTE, f"the number appears in a {z} ({doc.donde(j, p)})", x, a + m.end()))
+        if normal_number(s, l.thousands) in numbers:
+            j, p, z = numbers[normal_number(s, l.thousands)]
+            o.support.append((STRONG, f"the number appears in a {z} ({doc.where(j, p)})", x, a + m.end()))
         else:
-            o.sueltas.append(s)
-    if m := l.razon.search(texto):
-        o.apoyos.append((DEBIL, f"gives a reason («{m[0].split(',')[0].strip()[:30]}»)", a, a + 1))
-    if any(a <= x < b and y - x > 60 for x, y, t in f.zonas if t == "formula"):
-        o.apoyos.append((DEBIL, "derived with a formula", a, a + 1))
+            o.loose.append(s)
+    if m := l.reasons.search(text):
+        o.support.append((WEAK, f"gives a reason («{m[0].split(',')[0].strip()[:30]}»)", a, a + 1))
+    if any(a <= x < b and y - x > 60 for x, y, t in f.zones if t == "formula"):
+        o.support.append((WEAK, "derived with a formula", a, a + 1))
     return o
 
 
-def enlazar(doc: Documento, r: list[Oracion]) -> None:
+def link_sentences(doc: Document, r: list[Sentence]) -> None:
     """Which sentence each one inherits from."""
-    par = lambda o: (o.i, doc.fs[o.i].tramo(doc.fs[o.i].parrafos, o.ini)[0])
+    paragraph_of = lambda o: (o.i, doc.fs[o.i].span(doc.fs[o.i].paragraphs, o.start)[0])
     for k, o in enumerate(r):
         if not k or r[k - 1].i != o.i:
             continue
-        t, f = doc.fs[o.i].texto[o.ini:o.fin].lower(), doc.fs[o.i]
-        seguido = par(r[k - 1]) == par(o)
-        if doc.fs[o.i].tex.startswith("\\item", o.ini):
-            j = k - 1  # la frase que abre la lista
-            while j and r[j].i == o.i and f.tex.startswith("\\item", r[j].ini):
+        t, f = doc.fs[o.i].text[o.start:o.end].lower(), doc.fs[o.i]
+        same_paragraph = paragraph_of(r[k - 1]) == paragraph_of(o)
+        if doc.fs[o.i].tex.startswith("\\item", o.start):
+            j = k - 1  # the sentence that opens the list
+            while j and r[j].i == o.i and f.tex.startswith("\\item", r[j].start):
                 j -= 1
-            if r[j].i == o.i and f.tex[r[j].ini:r[j].fin].rstrip().endswith(":") and o.ini - r[j].fin < 6000:
-                o.de.append((j, "is in the list it opens"))
-        elif seguido and (m := doc.l.hereda.match(t.lstrip(" \x00\x01"))):
-            o.de.append((k - 1, "«" + " ".join(re.sub(r"[^\w\s]", " ", m[0]).split()) + "»"))
-        elif not f.tex[o.ini:].startswith("\\") and f.tex[o.ini].islower() or re.match(r"\\end\{\w+\*?\}\s*[a-zñáéíóú]", f.tex[o.ini:]):
-            o.de.append((k - 1, "continues the sentence"))
+            if r[j].i == o.i and f.tex[r[j].start:r[j].end].rstrip().endswith(":") and o.start - r[j].end < 6000:
+                o.inherits_from.append((j, "is in the list it opens"))
+        elif same_paragraph and (m := doc.l.inherits.match(t.lstrip(" \x00\x01"))):
+            o.inherits_from.append((k - 1, "«" + " ".join(re.sub(r"[^\w\s]", " ", m[0]).split()) + "»"))
+        elif not f.tex[o.start:].startswith("\\") and f.tex[o.start].islower() or re.match(r"\\end\{\w+\*?\}\s*[a-zñáéíóú]", f.tex[o.start:]):
+            o.inherits_from.append((k - 1, "continues the sentence"))
 
 
-def fijar(r: list[Oracion]) -> None:
+def propagate(r: list[Sentence]) -> None:
     """Least fixed point: whatever reaches strong evidence, by the shortest path."""
     for o in r:
-        o.estado, o.camino = "", []
-    hijos = defaultdict(list)
+        o.state, o.path = "", []
+    children = defaultdict(list)
     for k, o in enumerate(r):
-        for j, _ in o.de:
-            hijos[j].append(k)
-    cola = [k for k, o in enumerate(r) if any(x[0] == FUERTE for x in o.apoyos)]
-    for k in cola:
-        r[k].estado, r[k].camino = "supported", [k]
-    while cola:
-        j = cola.pop(0)
-        for k in hijos[j]:
-            if not r[k].estado:
-                r[k].estado, r[k].camino = "supported", [k, *r[j].camino]
-                cola.append(k)
+        for j, _ in o.inherits_from:
+            children[j].append(k)
+    queue = [k for k, o in enumerate(r) if any(x[0] == STRONG for x in o.support)]
+    for k in queue:
+        r[k].state, r[k].path = "supported", [k]
+    while queue:
+        j = queue.pop(0)
+        for k in children[j]:
+            if not r[k].state:
+                r[k].state, r[k].path = "supported", [k, *r[j].path]
+                queue.append(k)
 
 
-def pruebas(doc: Documento, o: Oracion) -> set[str]:
+def evidence(doc: Document, o: Sentence) -> set[str]:
     """The strong evidence of a sentence, under the name shared by all that use the same one: the citation key or the label."""
     r = set()
-    for a, q, x, y in o.apoyos:
+    for a, q, x, y in o.support:
         s = doc.fs[o.i].tex[x:y]
-        if a != FUERTE:
+        if a != STRONG:
             continue
         if m := re.match(r"\\\w+(?:\[[^\]]*\])?\{([^{}]*)\}", s):
             r |= {k.strip() for k in m[1].split(",")} if q == "citation" or "ref" in m[0] else {f"{o.i}:{x}"}
@@ -278,60 +290,61 @@ def pruebas(doc: Documento, o: Oracion) -> set[str]:
     return r
 
 
-def sosten(doc: Documento, r: list[Oracion]) -> dict[str, list[int]]:
+def sole_support(doc: Document, r: list[Sentence]) -> dict[str, list[int]]:
     """evidence -> claims left with nothing if that evidence falls. It dominates them: every path goes through it."""
-    llegan = [pruebas(doc, o) for o in r]
-    cambia = True
-    while cambia:  # cada oración junta las pruebas de aquellas de las que hereda
-        cambia = False
+    reaching = [evidence(doc, o) for o in r]
+    changed = True
+    while changed:  # each sentence gathers the evidence of those it inherits from
+        changed = False
         for k, o in enumerate(r):
-            n = llegan[k].union(*(llegan[j] for j, _ in o.de))
-            cambia |= n != llegan[k]
-            llegan[k] = n
+            n = reaching[k].union(*(reaching[j] for j, _ in o.inherits_from))
+            changed |= n != reaching[k]
+            reaching[k] = n
     d = defaultdict(list)
     for k, o in enumerate(r):
-        if o.clase == "claim" and len(llegan[k]) == 1:
-            d[next(iter(llegan[k]))].append(k)
+        if o.kind == "claim" and len(reaching[k]) == 1:
+            d[next(iter(reaching[k]))].append(k)
     return dict(sorted(d.items(), key=lambda x: (-len(x[1]), x[0])))
 
 
-def flojas(doc: Documento, r: list[Oracion]) -> None:
+def weak_ones(doc: Document, r: list[Sentence]) -> None:
     """No evidence, but some hint: a reason, a formula, another section or a citation in the same paragraph."""
-    par = lambda o: (o.i, doc.fs[o.i].tramo(doc.fs[o.i].parrafos, o.ini)[0])
-    citado = defaultdict(list)
+    paragraph_of = lambda o: (o.i, doc.fs[o.i].span(doc.fs[o.i].paragraphs, o.start)[0])
+    cited = defaultdict(list)
     for k, o in enumerate(r):
-        if any(x[1] == "citation" for x in o.apoyos):
-            citado[par(o)].append(k)
+        if any(x[1] == "citation" for x in o.support):
+            cited[paragraph_of(o)].append(k)
     for o in r:
-        if o.estado:
+        if o.state:
             continue
-        if cs := citado[par(o)]:
-            q = next(x for x in r[cs[0]].apoyos if x[1] == "citation")
-            o.apoyos.append((DEBIL, "there is a citation in the same paragraph", q[2], q[3]))
-        o.estado = "weak" if o.apoyos else "unsupported"
+        if cs := cited[paragraph_of(o)]:
+            q = next(x for x in r[cs[0]].support if x[1] == "citation")
+            o.support.append((WEAK, "there is a citation in the same paragraph", q[2], q[3]))
+        o.state = "weak" if o.support else "unsupported"
 
 
-def perdonar(doc: Documento, r: list[Oracion], fundadas: list) -> None:
+def accept_exceptions(doc: Document, r: list[Sentence], supported: list) -> None:
     """[[supported]] in doc.toml: a person says why no support is needed. If it is not needed any more, stop."""
-    for x in fundadas:
+    for x in supported:
         if set(x) != {"quote", "reason"} or not x["reason"].strip():
-            raise ErrorEntrada(f"malformed [[supported]]: {x}")
-        c = [o for o in r if o.clase == "claim" and " ".join(x["quote"].split()) in " ".join(doc.fs[o.i].tex[o.ini:o.fin].split())]
+            raise InputError(f"malformed [[supported]]: {x}")
+        c = [o for o in r if o.kind == "claim" and " ".join(x["quote"].split()) in " ".join(doc.fs[o.i].tex[o.start:o.end].split())]
         if len(c) != 1:
-            raise ErrorEntrada(f"[[supported]]: «{x['quote']}» is in {len(c)} claims; it has to be in exactly one")
-        if c[0].estado == "supported":
-            raise ErrorEntrada(f"[[supported]]: «{x['quote']}» already has support; remove it")
-        c[0].apoyos.append((FUERTE, f"a person says so: {x['reason']}", c[0].ini, c[0].fin))
+            raise InputError(f"[[supported]]: «{x['quote']}» is in {len(c)} claims; it has to be in exactly one")
+        if c[0].state == "supported":
+            raise InputError(f"[[supported]]: «{x['quote']}» already has support; remove it")
+        c[0].support.append((STRONG, f"a person says so: {x['reason']}", c[0].start, c[0].end))
 
 
-def ficha(doc: Documento, o: Oracion) -> dict:
+def sentence_record(doc: Document, o: Sentence) -> dict:
+    """The sentence as it goes into the certificate."""
     f = doc.fs[o.i]
-    return {"file": f.nombre, "start": o.ini, "end": o.fin, "quote": f.tex[o.ini:o.fin], "kind": o.clase, "types": o.tipos,
-            "state": o.estado, "support": [[a, q, f.tex[x:y], x, y] for a, q, x, y in o.apoyos], "inherits": o.de,
-            "loose": o.sueltas, "path": o.camino}
+    return {"file": f.name, "start": o.start, "end": o.end, "quote": f.tex[o.start:o.end], "kind": o.kind, "types": o.types,
+            "state": o.state, "support": [[a, q, f.tex[x:y], x, y] for a, q, x, y in o.support], "inherits": o.inherits_from,
+            "loose": o.loose, "path": o.path}
 
 
-def para_lean(r: list[Oracion]) -> str:
+def to_lean(r: list[Sentence]) -> str:
     """The same question as "leads-nowhere": each sentence is a concept, its paragraph is itself and the evidence is the root."""
-    return "".join(";".join([f"{k} {k}"] + [f"{k} {k} {int(any(x[0] == FUERTE for x in o.apoyos))} 0"]
-                            + [f"{j} {j} 0 0" for j, _ in o.de]) + "\n" for k, o in enumerate(r))
+    return "".join(";".join([f"{k} {k}"] + [f"{k} {k} {int(any(x[0] == STRONG for x in o.support))} 0"]
+                            + [f"{j} {j} 0 0" for j, _ in o.inherits_from]) + "\n" for k, o in enumerate(r))
