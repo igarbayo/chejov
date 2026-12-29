@@ -76,14 +76,15 @@ GL = Idioma(
     presenta=p(r"\b(?:onde|con|sendo|e|aquí|sexan?)", B, r"*$|,\s*$"),
     plural="s", adverbio="mente",
     define=p(r"\b(?:chám[ae]\w*|chamad[oa]s?|denomín\w+|denominad[oa]s?|defín\w+|recibe o nome|enténdese por|coñécese como|escríbese"
-             r"|denót\w+|denota\w*)\b|^\W*(?:onde|sendo)\b|^\W*sexan?\b"),
-    supon=p(r"\b(?:sup[oó]n\w*|supoñ\w+|as[uú]m\w+|a hipótese é)\b"),
+             r"|denót\w+|denota\w*)\b|^\W*(?:onde|sendo)\b|^\W*sexan?\b"
+             r"|^(?:[^,]{1,40}, )?unha? [^,.;]{1,60} é unha? "),
+    supon=p(r"\b(?:sup[oó]n\w*|supoñ\w+|asúm\w+|asum(?:imos|ese|indo)|a hipótese é)\b"),
     indirecta=p(r"\bé se\b"),
     propio=p(r"\b(?:n?est[ea] (?:capítulo|sección|apartado|traballo|memoria|anexo)|(?:o|a|no|na) (?:capítulo|sección|anexo)"
              r"(?: seguinte| anterior|\W+$|\W+\()|a continuación(?! d)|máis adiante|imos ver)\b"),
     informa=p(r"\b(?:amos\w+|mostr\w+|demostr\w+|demóstr\w+|suxir\w+|suxír\w+|indica\w*|indíc\w+|confirm\w+|conclú\w+|conclu\w+|atop\w+"
               r"|atóp\w+|observ\w+|obsérv\w+|comprob\w+|comprób\w+|revel\w+|conseg\w+|compr\w+|vemos|vese)\s+que\b"),
-    paso=p(r"^(?:\w*[áéíóú]\w*(?:se|nse)|\w*(?:anse|ense|inse|rase|arase))$"),
+    paso=p(r"^(?:\w*[áéíóú]\w*(?:se|nse)|\w*(?:anse|ense|inse|rase|arase))$|\bfo(?:i|ron) (?:necesario )?(?:implementad|calculad|adestrad|axustad|calcular|axustar|adestrar)"),
     resulta=p(r"^(?:obsérv|ve|vén|apréci|redúc|estabilíz|mantén|mante|débe|debe|correspónd|comprób|demóstr|próba|sábe|anúl|cúmpre|perd|pérd"
               r"|convért|parec|compórt|relación|basea|basé|producí?|prodúc|acad|superpoñ|sitú|concentr|pód|fundament|caracteriz|distíng|compón|adoit|reflíct)"),
     cuanto=p(r"\d+(?:(?:\{,\}|[.,])\d+)|\d\W{0,6}%|\d\s*veces|\b(?:metade|terzo|cuarto|dobre|triplo|maioría)\b"),
@@ -120,7 +121,8 @@ ES = Idioma(
     presenta=p(r"\b(?:donde|con|siendo|y|aquí|sean?)", B, r"*$|,\s*$"),
     plural="s", adverbio="mente",
     define=p(r"\b(?:se llaman?|llamad[oa]s?|llamamos|se denominan?|denominad[oa]s?|se define\w*|definimos|recibe el nombre|dec?i(?:mos|remos) que|se dice que es|se entiende por|se conoce como"
-             r"|se escribe|denota\w*)\b|^\W*(?:donde|siendo)\b|^\W*sean?\b"),
+             r"|se escribe|denota\w*)\b|^\W*(?:donde|siendo)\b|^\W*sean?\b"
+             r"|^(?:[^,]{1,40}, )?una? [^,.;]{1,60} es una? "),
     supon=p(r"\b(?:sup[oó]n\w*|supuest\w+|se asume\w*|asumimos|la hipótesis es)\b"),
     indirecta=p(r"\bes si\b"),
     propio=p(r"\b(?:est[ea] (?:capítulo|tema|sección|apartado|trabajo|memoria|anexo|artículo|documento|informe|estudio)|(?:el|la) (?:capítulo|sección|anexo)"
@@ -167,16 +169,18 @@ EN = Idioma(
     presenta=p(r"\b(?:where|with|and|here|let)", B, r"*$|,\s*$"),
     plural="s", adverbio="ly",
     define=p(r"\b(?:(?:is|are|be) (?:called|termed|named|defined|denoted|known as|referred to as)|we (?:call|define|denote|write)|denotes?|refers to)\b"
-             r"|^\W*where\b|^\W*let\b"),
+             r"|^\W*where\b|^\W*let\b"
+             r"|^(?:[^,]{1,40}, )?an? [^,.;]{1,60} is an? "),
     supon=p(r"\b(?:suppose|assum\w+|the hypothesis is)\b"),
     indirecta=p(r"\b(?:is|are) whether\b"),
     propio=p(r"\b(?:this (?:chapter|section|paper|article|work|appendix|thesis|document|report|study)|the (?:next|previous|following) (?:chapter|section)"
              r"|(?:chapter|section|appendix) \w+ (?:describes|presents|introduces|discusses|gives)|in what follows|as follows)\b"),
-    informa=p(r"\b(?:show(?:s|n|ed)?|demonstrat\w+|reveal\w*|suggest\w*|indicat\w+|confirm\w*|conclud\w+|find|found|observed?|report(?:s|ed)?"
+    informa=p(r"\b(?:show(?:s|n|ed)?|demonstrat\w+|reveal\w*|suggest\w*|indicat\w+|confirm\w*|conclud\w+|estimat\w+|find|found|observed?|report(?:s|ed)?"
               r"|prove[sdn]?|highlights?|illustrates?|provides?|establish\w*|see) (?:that|a|an|the|how)\b"),
-    paso=p(r"\bwe (?:then |also |first |now )?(?:use|fit|choose|compute|train|split|select|measure|repeat|consider|compare|apply|run|evaluate|report|take|set|add"
-           r"|used|fitted|chose|computed|trained|selected|measured|repeated|considered|compared|applied|ran|evaluated|reported|took|added)\b"
-           r"|\b(?:was|were) (?:computed|fitted|chosen|used|trained|selected|measured|repeated|collected|split|applied|evaluated)\b"),
+    paso=p(r"\bwe (?:then |also |first |now |will |shall |do not |did not )?(?:use|fit|choose|compute|train|split|select|measure|repeat|consider|compare|apply|run|evaluate|report|take|set|add"
+           r"|begin|begun|began|obtain|emulate|study|highlight|address|prioritize|establish|discuss|describe|present|introduce|derive|construct|build|sample|simulate|estimate|focus"
+           r"|obtained|studied|addressed|established|discussed|described|presented|introduced|derived|constructed|built|sampled|simulated|estimated|focused|used|fitted|chose|computed|trained|selected|measured|repeated|considered|compared|applied|ran|evaluated|reported|took|added)\b"
+           r"|\b(?:was|were) (?:computed|fitted|chosen|used|trained|selected|measured|repeated|collected|split|applied|evaluated|obtained|simulated|modell?ed|implemented|performed|conducted|recruited|invited|randomi[sz]ed|excluded)\b"),
     resulta=p(r"(?!)"),
     cuanto=p(r"\d+(?:[.,]\d+)|\d\W{0,6}%|\d\s*times|\b(?:half|third|quarter|twice|double|triple|majority|most of)\b"),
     tipos=(
