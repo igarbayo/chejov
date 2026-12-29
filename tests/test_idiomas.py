@@ -53,6 +53,14 @@ class Lenguas(unittest.TestCase):
                            ("en", "Table 2 shows that bagging is better.", "afirmación", "fundada"),
                            ("es", "Se usa validación cruzada.", "paso", ""), ("en", "We use the bootstrap.", "paso", ""),
                            ("en", "This paper studies bagging.", "del texto", ""), ("es", "¿Es mejor el bagging?", "pregunta", ""),
+                           ("en", "Patients were randomly assigned to two groups.", "paso", ""),
+                           ("en", "To evaluate the effect of the dose on the error.", "del texto", ""),
+                           ("en", "The aim of this study was to measure the error.", "del texto", ""),
+                           ("en", "The error was lower in the second group.", "afirmación", "sin fundar"),
+                           ("es", "Dado que hay error, construimos un intervalo.", "paso", ""),
+                           ("es", "Líneas discontinuas: medias de los datos.", "sin verbo", ""),
+                           ("es", "El papel del modelo es esencial, ya que se usa siempre.", "afirmación", "débil"),
+                           ("es", "El calor es una forma de energía.", "definición", ""),
                            ("en", "Bagging is called an ensemble.", "definición", ""), ("en", "Assume that the sample is random.", "supuesto", "")):
             o = oraciones(abrir(k, t))[-1]
             self.assertEqual((o.clase, o.estado if e else ""), (c, e), t)
