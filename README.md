@@ -73,7 +73,7 @@ On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejo
 3. **Check.** It applies the rules below. The core of that check is proved exact in Lean, and `chejov.core` compares both results on your text.
 4. **Verify.** A second program, which shares no code with the first, goes over the certificate against the text.
 
-The [specification](SPEC.md) has the exact definitions, and what is guaranteed and what is not.
+The [specification](SPEC.md) has the exact definitions, and what is guaranteed and what is not. [How it works inside](docs/internals/README.md) explains each part and its code, and the [decision records](docs/decisions/README.md) say why it was done that way.
 
 ### Codes
 

@@ -253,7 +253,7 @@ class Verifier(unittest.TestCase):
             nonlocal n
             c = copy.deepcopy(good)
             f(c, c["concepts"]["bagging"])
-            self.assertTrue(review_certificate(c, texts)[0], f"cambio {n}")
+            self.assertTrue(review_certificate(c, texts)[0], f"change {n}")
             n += 1
 
         for i in range(len(x["occurrences"])):
