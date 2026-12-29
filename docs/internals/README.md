@@ -1,5 +1,14 @@
 # How chejov works inside
 
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="../parts-dark.svg">
+    <img alt="The parts of chejov and how they connect: reading, words and formulas, concepts and claims, rules, certificate, and then the report, Lean and the verifier." src="../parts-light.svg" width="850">
+  </picture>
+</p>
+
+Solid boxes always run, except Lean, which has its own command. Outlined boxes are what chejov takes from others, and dotted ones are optional. The red line is the important one: the verifier reads the text (already converted, if it was a Word file or a PDF) with a reader of its own, and only takes the certificate to check it.
+
 One page per part, in the order the text goes through them. Each page says what the part receives, what it gives back, how the code does it, why, and where it falls short.
 
 | Page | What it explains | Files |
