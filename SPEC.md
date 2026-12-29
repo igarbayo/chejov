@@ -1,7 +1,7 @@
 # Spec: chejov
 
 - **Estado:** programado (28-12-2026). Detecta los conceptos sin ayuda; corregirlos a mano es opcional.
-- **Decisiones de Nacho:** repo aparte del TFG, sin IA y sin depender del formato; todo concepto se detecta solo y tiene que poder seguirse por el texto.
+- **Decisiones de Nacho:** repo aparte del TFG, sin IA (salvo la segunda opinión, que hay que pedir) y sin depender del formato; todo concepto se detecta solo y tiene que poder seguirse por el texto.
 
 ## 1. Reconocer (hecho)
 
@@ -54,6 +54,7 @@ Cada regla tiene un código fijo (`chejov/mensajes.py`).
 | `nuevo-al-final` | avisa | se presenta en las conclusiones |
 | propias | a elegir | lo presentado en un sitio se usa en otro |
 | `no-aparece` | avisa | concepto de la lista que no está en el texto |
+| `dudosa` | avisa | solo con `--opinion`: el modelo no está de acuerdo con la clase de la frase |
 | `excepcion-sobra` | bloquea | excepción que ya no hace falta |
 
 Los títulos no cuentan como uso; las tablas, las figuras y las fórmulas sí. Si `$n_A$` está en la lista, una $n$ con subíndice $A$ es `$n_A$` y no un uso de `$n$`.
@@ -71,6 +72,16 @@ Una afirmación es una oración con un verbo en forma personal que dice cómo es
 Fundada es la que llega a una prueba siguiendo los enlaces. Es el mismo menor punto fijo que `llegar`, así que lo comprueba el mismo teorema de Lean. Las cifras escritas a mano que no salen en ninguna tabla ni figura se señalan.
 
 Medido con 70 oraciones de la memoria etiquetadas antes de escribir las reglas: a la primera, encontró 36 de las 37 afirmaciones y marcó 17 de más. Tras corregir lo que enseñó esa muestra, 37 y 7, pero ya no es una medida limpia. No dice si la prueba demuestra lo que se afirma.
+
+### Segunda opinión (opcional, apagada por defecto)
+
+Con `--opinion`, un modelo local (multilingual-e5-base, MIT, commit y SHA-256 fijos) mira cada frase y dice cuánto cree que afirma algo. Las reglas deciden siempre: si no está de acuerdo con ellas y está seguro a más del 60 %, sale el aviso `dudosa` (CH11), y nada más cambia. El certificado sin esos avisos es idéntico, y una prueba lo comprueba.
+
+Cada frase se mira sola y en la CPU: en el mismo ordenador da siempre lo mismo. Entre ordenadores distintos puede bailar el último decimal, así que esto queda fuera de lo que se garantiza. `entrenar.py` calcula los pesos (`datos/opinion.json`) con 600 frases etiquetadas, que no están en el repositorio.
+
+Medido en documentos que no había visto, marca 37 de las 600 frases y en 22 la regla estaba mal. En 320 frases de resúmenes médicos en inglés (PubMed), marca 11 y en 10 la regla estaba mal. Se deja muchos errores sin marcar: las reglas fallan en 111 de las 600 y en 86 de las 320. El 60 % se eligió mirando estas mismas frases, y casi todas las etiquetas de las 600 las puso otro modelo, con revisión.
+
+Se probó también juntar tres modelos y un analizador sintáctico (unos 3 GB): sus avisos aciertan más o menos lo mismo.
 
 ## 4. Verificar
 

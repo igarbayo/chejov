@@ -3,7 +3,7 @@ import re
 from collections import Counter
 from html import escape as e
 
-from .mensajes import REGLAS, codigo
+from .mensajes import DUDA, REGLAS, codigo
 
 CSS = """:root{color-scheme:light dark;--f:light-dark(#fff,#17181a);--t:light-dark(#1b1d20,#e8e9eb);--s:light-dark(#5c636b,#a0a7af);
 --l:light-dark(#d9dce0,#363a3f);--m:light-dark(#ffe58a,#6a5510);--e:light-dark(#b3261e,#ff9d94)}
@@ -138,6 +138,11 @@ def informe(doc, d: dict, r: dict, nota: str = "") -> str:
             xs = [fila(x) for x in sorted(os, key=peso)]
             ver = 25 if g == "sin-fundar" else 8
             o.append("".join(xs[:ver]) + (f"<details><summary>Ver {len(xs) - ver} más</summary>{''.join(xs[ver:])}</details>" if xs[ver:] else ""))
+            continue
+        if g == DUDA:
+            fila = lambda f: (x := r["oraciones"][f["oracion"]]) and (f"<blockquote>{e(limpia(x['cita']))}<small>{e(doc.donde(ind[x['fichero']], x['ini']))} · "
+                                                                     f"{e(f['texto'])} ({f['seguro']:.0%} seguro)</small></blockquote>")
+            o += map(fila, sorted(fs, key=lambda f: -f["seguro"]))
             continue
         for f in sorted(fs, key=lambda f: (f["nivel"] != "bloquea", f["concepto"][0] == "$")):
             c = f["concepto"]

@@ -3,6 +3,7 @@ import re
 
 from .documento import Documento
 
+DUDA = "dudosa"
 # regla -> (código, título, qué hacer). Los códigos no cambian nunca: se citan en excepciones y en conversaciones.
 REGLAS = {
     "orden": ("CH01", "Se usa antes de presentarse", "Preséntalo antes, o remite con \\ref a la sección donde se presenta."),
@@ -15,6 +16,7 @@ REGLAS = {
     "no-aparece": ("CH08", "Está en la lista, pero no en el texto", "Quítalo de la lista o revisa cómo se escribe."),
     "sin-decidir": ("CH09", "Sin clasificar", "Clasifícalo en la página de clasificar. Hasta entonces el informe no es completo."),
     "excepcion-sobra": ("CH10", "Excepción que ya no hace falta", "Quítala de doc.toml."),
+    DUDA: ("CH11", "La segunda opinión no está de acuerdo", "Mira la frase: o la regla se ha equivocado de clase, o la frase se entiende mal. No cambia ningún otro resultado."),
 }
 ANCHO = 100
 

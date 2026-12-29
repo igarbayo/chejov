@@ -1,6 +1,6 @@
 # chejov
 
-Comprueba, en un texto en gallego, castellano o inglés, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov), y que cada afirmación se apoya en algo que se puede señalar. Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse: mismo texto y mismas decisiones, mismo resultado.
+Comprueba, en un texto en gallego, castellano o inglés, que cada concepto y cada símbolo se presenta antes de usarse y se retoma después (la pistola de Chéjov), y que cada afirmación se apoya en algo que se puede señalar. Encuentra los conceptos él solo y enseña por qué lo son. Sin IA al ejecutarse, salvo que la pidas con `--opinion`: mismo texto y mismas decisiones, mismo resultado.
 
 ```
 py -3 -m chejov.diccionario          # una vez: descarga los diccionarios, con commit y SHA-256 fijos
@@ -22,6 +22,13 @@ py -3 -m unittest discover -s tests -t .
 ```
 
 El informe dice también de qué depende todo: qué afirmaciones se quedan sin nada si una cita, tabla o figura no vale.
+
+Con `--opinion`, en `revisar` y en `comprobar`, un modelo de lenguaje que se ejecuta en tu ordenador da una segunda opinión: marca con `CH11` las frases en las que no está de acuerdo con las reglas sobre si afirman algo. No cambia nada más del resultado. Está apagado por defecto y es lo único que necesita algo más que Python:
+
+```
+pip install torch transformers
+py -3 -m chejov.opinion              # una vez: descarga el modelo (1,1 GB), con commit y SHA-256 fijos
+```
 
 Con `--estricto`, `comprobar` no detecta nada solo y exige que todo esté clasificado a mano.
 
@@ -62,7 +69,7 @@ concepto = "bagging"
 motivo = "solo se menciona como antecedente"
 ```
 
-Python 3.12, sin dependencias de Python. Los diccionarios son los de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuyen aquí (`datos/gl/`, `datos/es/` y `datos/en/` están en `.gitignore`). `datos/referencia/` dice en cuántos artículos de la Wikipedia sale cada palabra (recuento propio de una parte de cada volcado; texto original CC BY-SA 4.0).
+Python 3.12, sin dependencias de Python (menos para `--opinion`). Los diccionarios son los de [FreeLing](https://github.com/TALP-UPC/FreeLing); no se distribuyen aquí (`datos/gl/`, `datos/es/` y `datos/en/` están en `.gitignore`). `datos/referencia/` dice en cuántos artículos de la Wikipedia sale cada palabra (recuento propio de una parte de cada volcado; texto original CC BY-SA 4.0).
 
 ## Núcleo en Lean
 
