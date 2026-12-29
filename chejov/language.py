@@ -1,4 +1,4 @@
-"""Todo lo que depende de la lengua: gallego, castellano e inglés. El resto del programa no sabe en qué está el texto."""
+"""Everything that depends on the language: Galician, Spanish and English. The rest of the program does not know which one the text is in."""
 import re
 from collections import Counter
 from dataclasses import dataclass, field
@@ -94,10 +94,10 @@ GL = Idioma(
     somos=p(r"^(?:te[mñr]|sent|sab|deb|viv|som|sexam|est[ai]|h[ae]|ve[mr]|coñec|necesit|cre)"),
     cuanto=p(r"\d+(?:(?:\{,\}|[.,])\d+)|\d\W{0,6}%|\d\s*veces|\b(?:metade|terzo|cuarto|dobre|triplo|maioría)\b"),
     tipos=(
-        ("causa", p(r"\b(?:porque|xa que|debido a|por iso|polo tanto|por tanto|en consecuencia|provoca\w*|causa\w*|fai que|fan que|así que|grazas a|débese a|déb\w+ a)\b")),
-        ("comparación", p(r"\b(?:máis|menos|maior(?:es)?|menor(?:es)?|mellor(?:es)?|peor(?:es)?|supera\w*|igual(?:es)?|semellante\w*|parecid\w+|coincide\w*|distint\w+)\b")),
-        ("generalización", p(r"\b(?:sempre|nunca|tod[oa]s?|ningún|ningunha|calquera|nada|só|únic[oa]s?|adoita\w*|habitual\w*|case)\b")),
-        ("valoración", p(r"\b(?:bo|boa|bos|boas|ben|mal|important\w+|relevante\w*|axeitad\w+|adecuad\w+|convén|cómpre|hai que|recoméndase|limitación\w*|vantaxe\w*|inconveniente\w*|útil|útiles|suficiente\w*)\b")),
+        ("cause", p(r"\b(?:porque|xa que|debido a|por iso|polo tanto|por tanto|en consecuencia|provoca\w*|causa\w*|fai que|fan que|así que|grazas a|débese a|déb\w+ a)\b")),
+        ("comparison", p(r"\b(?:máis|menos|maior(?:es)?|menor(?:es)?|mellor(?:es)?|peor(?:es)?|supera\w*|igual(?:es)?|semellante\w*|parecid\w+|coincide\w*|distint\w+)\b")),
+        ("generalization", p(r"\b(?:sempre|nunca|tod[oa]s?|ningún|ningunha|calquera|nada|só|únic[oa]s?|adoita\w*|habitual\w*|case)\b")),
+        ("judgement", p(r"\b(?:bo|boa|bos|boas|ben|mal|important\w+|relevante\w*|axeitad\w+|adecuad\w+|convén|cómpre|hai que|recoméndase|limitación\w*|vantaxe\w*|inconveniente\w*|útil|útiles|suficiente\w*)\b")),
     ),
     hereda=p(r"^\W*(?:e |pero |mais )?(?:por iso|polo tanto|por tanto|en consecuencia|así|logo|de aí|é dicir|isto|iso|este|esta|estes|estas|ese|esa|eses|esas"
              r"|ambos|ambas|neste caso|nese caso|con isto|con est[ea]s?|dest[ea]s? \w+|de feito|en concreto|por exemplo)\b"),
@@ -145,10 +145,10 @@ ES = Idioma(
     somos=p(r"^(?:ten|sent|sab|deb|viv|som|seam|est[aá]|h[ae]|ve[mr]|conoc|necesit|cre)"),
     cuanto=p(r"\d+(?:(?:\{,\}|[.,])\d+)|\d\W{0,6}%|\d\s*veces|\b(?:mitad|tercio|cuarto|doble|triple|mayoría)\b"),
     tipos=(
-        ("causa", p(r"\b(?:porque|ya que|debido a|por eso|por lo tanto|por tanto|en consecuencia|provoca\w*|causa\w*|hace que|hacen que|así que|gracias a|se deben? a)\b")),
-        ("comparación", p(r"\b(?:más|menos|mayor(?:es)?|menor(?:es)?|mejor(?:es)?|peor(?:es)?|supera\w*|igual(?:es)?|semejante\w*|parecid\w+|coincide\w*|distint\w+)\b")),
-        ("generalización", p(r"\b(?:siempre|nunca|tod[oa]s?|ningún|ninguna|cualquier\w*|nada|s[oó]lo|únic[oa]s?|suele\w*|habitual\w*|casi)\b")),
-        ("valoración", p(r"\b(?:buen\w*|bien|mal\w?|important\w+|relevante\w*|adecuad\w+|conviene|hay que|se recomienda|limitación\w*|limitaciones|ventaja\w*|inconveniente\w*|útil|útiles|suficiente\w*)\b")),
+        ("cause", p(r"\b(?:porque|ya que|debido a|por eso|por lo tanto|por tanto|en consecuencia|provoca\w*|causa\w*|hace que|hacen que|así que|gracias a|se deben? a)\b")),
+        ("comparison", p(r"\b(?:más|menos|mayor(?:es)?|menor(?:es)?|mejor(?:es)?|peor(?:es)?|supera\w*|igual(?:es)?|semejante\w*|parecid\w+|coincide\w*|distint\w+)\b")),
+        ("generalization", p(r"\b(?:siempre|nunca|tod[oa]s?|ningún|ninguna|cualquier\w*|nada|s[oó]lo|únic[oa]s?|suele\w*|habitual\w*|casi)\b")),
+        ("judgement", p(r"\b(?:buen\w*|bien|mal\w?|important\w+|relevante\w*|adecuad\w+|conviene|hay que|se recomienda|limitación\w*|limitaciones|ventaja\w*|inconveniente\w*|útil|útiles|suficiente\w*)\b")),
     ),
     hereda=p(r"^\W*(?:y |pero )?(?:por eso|por lo tanto|por tanto|en consecuencia|así|luego|de ahí|es decir|esto|eso|este|esta|estos|estas|ese|esa|esos|esas"
              r"|ambos|ambas|en este caso|en ese caso|con esto|con est[ao]s?|de hecho|en concreto|por ejemplo)\b"),
@@ -201,10 +201,10 @@ EN = Idioma(
     somos=p(r"(?!)"),
     cuanto=p(r"\d+(?:[.,]\d+)|\d\W{0,6}%|\d\s*times|\b(?:half|third|quarter|twice|double|triple|majority|most of)\b"),
     tipos=(
-        ("causa", p(r"\b(?:because|since|due to|therefore|thus|hence|consequently|causes?|caused|leads? to|makes? it|so that|thanks to|as a result)\b")),
-        ("comparación", p(r"\b(?:more|less|fewer|greater|smaller|larger|higher|lower|better|worse|best|worst|outperforms?|exceeds?|equal|similar|than|different)\b")),
-        ("generalización", p(r"\b(?:always|never|all|every|none|any|nothing|only|unique|usually|typically|generally|almost|no)\b")),
-        ("valoración", p(r"\b(?:good|(?<!as )well|bad|important|relevant|suitable|appropriate|should|recommended|limitations?|advantages?|drawbacks?|useful|sufficient|crucial|significant)\b")),
+        ("cause", p(r"\b(?:because|since|due to|therefore|thus|hence|consequently|causes?|caused|leads? to|makes? it|so that|thanks to|as a result)\b")),
+        ("comparison", p(r"\b(?:more|less|fewer|greater|smaller|larger|higher|lower|better|worse|best|worst|outperforms?|exceeds?|equal|similar|than|different)\b")),
+        ("generalization", p(r"\b(?:always|never|all|every|none|any|nothing|only|unique|usually|typically|generally|almost|no)\b")),
+        ("judgement", p(r"\b(?:good|(?<!as )well|bad|important|relevant|suitable|appropriate|should|recommended|limitations?|advantages?|drawbacks?|useful|sufficient|crucial|significant)\b")),
     ),
     hereda=p(r"^\W*(?:and |but )?(?:therefore|thus|hence|consequently|so|then|that is|this|these|those|such|both|in this case|in that case|with this|in fact|for example|as a result|it)\b"),
     razon=p(r"\b(?:because|since|given that|due to)\b|^\W*as\b[^.]*,"),
@@ -214,7 +214,7 @@ IDIOMAS = {x.codigo: x for x in (GL, ES, EN)}
 
 
 def reconocer(texto: str) -> str | None:
-    """La lengua con más palabras corrientes propias. Si no gana con claridad, nada: lo tiene que decir la persona."""
+    """The language with the most common words of its own. If there is no clear winner, none: the person has to say it."""
     c = Counter(re.findall(r"[^\W\d_]+", texto.lower()))
     v = sorted(((sum(c[w] for w in x.marcas), k) for k, x in IDIOMAS.items()), reverse=True)
     return v[0][1] if v[0][0] >= 3 and v[0][0] >= 1.3 * v[1][0] else None

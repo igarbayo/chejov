@@ -1,6 +1,6 @@
-"""Ejecuta el R de los capítulos y deja en tecido/ el texto que ve el lector: cifras, tablas, pies y texto de las figuras.
+"""Runs the R code of the chapters and leaves in woven/ the text the reader sees: numbers, tables, captions and figure text.
 
-Los fuentes no se tocan. orixe.json guarda sus sumas y de qué línea viene cada línea tejida.
+The sources are not touched. origin.json keeps their checksums and which line each woven line comes from.
 """
 import argparse
 import difflib
@@ -14,8 +14,8 @@ import tempfile
 import tomllib
 from pathlib import Path
 
-from .reconocer import cerrar_llave
-from .revisar import descifrar
+from .recognize import cerrar_llave
+from .review import descifrar
 
 CALCULO = re.compile(r"\\rinline(?=\{)")
 GRAFICO = re.compile(r"\\includegraphics(?:\[[^\]]*\])?\{([^{}]*)\}")
@@ -30,7 +30,7 @@ def suma(p: Path) -> str:
 
 
 def lineas(fuente: str, tejido: str) -> list[int]:
-    """Para cada línea tejida, su línea en el fuente."""
+    """For each woven line, its line in the source."""
     a, b = fuente.split("\n"), tejido.split("\n")
     r = [1] * len(b)
     for _, i1, i2, j1, j2 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes():
@@ -40,7 +40,7 @@ def lineas(fuente: str, tejido: str) -> list[int]:
 
 
 def calculos(fuente: str, tejido: str, mapa: list[int]) -> list[tuple[int, int, int, str]]:
-    """Dónde ha quedado cada \\rinline{...}: (inicio, fin, línea del fuente, código). Corrige con ellos el mapa de líneas. Se para si alguno no cuadra."""
+    """Where each \\rinline{...} ended up: (start, end, source line, code). Uses them to fix the line map. Stops if any does not match."""
     a, b, r = fuente.split("\n"), tejido.split("\n"), []
     inicio = [0]
     for l in b:
@@ -57,7 +57,7 @@ def calculos(fuente: str, tejido: str, mapa: list[int]) -> list[tuple[int, int, 
             continue
         ms = [(j, m) for j, k in enumerate(b) if (m := re.fullmatch(pat + re.escape(l[i:]), k))]
         if len(ms) != 1:
-            raise SystemExit(f"no encuentro lo calculado en la línea {n}")
+            raise SystemExit(f"cannot find what was computed on line {n}")
         j, m = ms[0]
         mapa[j] = n
         r += [(inicio[j] + m.start(k + 1), inicio[j] + m.end(k + 1), n, c) for k, c in enumerate(cods)]
@@ -65,7 +65,7 @@ def calculos(fuente: str, tejido: str, mapa: list[int]) -> list[tuple[int, int, 
 
 
 def con_figuras(tex: str, base: Path) -> tuple[str, int]:
-    """Añade tras cada figura el texto que lleva dibujado, una línea por etiqueta."""
+    """Adds after each figure the text drawn in it, one line per label."""
     n = 0
 
     def f(m):
@@ -73,30 +73,30 @@ def con_figuras(tex: str, base: Path) -> tuple[str, int]:
         rutas = [base / (m[1] + s) for s in ("", ".pdf")]
         pdf = next((r for r in rutas if r.is_file()), None)
         if pdf is None or pdf.suffix.lower() != ".pdf":
-            raise SystemExit(f"no puedo leer el texto de la figura {m[1]}")
+            raise SystemExit(f"cannot read the text of the figure {m[1]}")
         t = subprocess.run(["pdftotext", "-layout", "-enc", "UTF-8", str(pdf), "-"], capture_output=True, check=True)
         etiquetas = [re.sub(r"[\\{}$%&#_^~]", " ", x).strip()
                      for l in descifrar(t.stdout).splitlines() for x in re.split(r"\s{2,}", l)]
         n += 1
-        return m[0] + "\\begin{textofigura}" + "\\\\ ".join(x for x in etiquetas if x) + "\\end{textofigura}"
+        return m[0] + "\\begin{figurelabel}" + "\\\\ ".join(x for x in etiquetas if x) + "\\end{figurelabel}"
     return GRAFICO.sub(f, tex), n
 
 
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__)
-    a.add_argument("documento", type=Path)
+    a.add_argument("document", type=Path)
     x = a.parse_args()
-    d = x.documento.resolve().parent
-    conf = tomllib.loads(x.documento.read_text(encoding="utf-8"))
-    if "tecido" not in conf:
-        print("el documento no pide tejer nada", file=sys.stderr)
+    d = x.document.resolve().parent
+    conf = tomllib.loads(x.document.read_text(encoding="utf-8"))
+    if "woven" not in conf:
+        print("the document does not ask to weave anything", file=sys.stderr)
         return 2
-    fuentes = [(d / n).resolve() for n in conf["ficheros"]]
-    depende = [(d / n).resolve() for n in conf["tecido"]["depende"]]
-    sumas = {str(n): suma(p) for n, p in zip(conf["ficheros"] + conf["tecido"]["depende"], fuentes + depende)}
+    fuentes = [(d / n).resolve() for n in conf["files"]]
+    depende = [(d / n).resolve() for n in conf["woven"]["depends"]]
+    sumas = {str(n): suma(p) for n, p in zip(conf["files"] + conf["woven"]["depends"], fuentes + depende)}
     rscript = shutil.which("Rscript")
     if not rscript or not shutil.which("pdftotext"):
-        print("ERROR: hacen falta Rscript y pdftotext en el PATH", file=sys.stderr)
+        print("ERROR: Rscript and pdftotext have to be in the PATH", file=sys.stderr)
         return 2
     mapa, cifras, figuras = {}, {}, 0
     with tempfile.TemporaryDirectory() as t:
@@ -109,12 +109,12 @@ def main() -> int:
                 # En orden y de uno en uno, como la compilación de la memoria.
                 r = subprocess.run([rscript, "-e", cod, p.as_posix(), corto(str(p))], cwd=t, capture_output=True)
                 if r.returncode:
-                    print(f"ERROR al ejecutar el R de {corto(str(p))}:\n" + r.stderr.decode("utf-8", "replace")[-3000:], file=sys.stderr)
+                    print(f"ERROR running the R code of {corto(str(p))}:\n" + r.stderr.decode("utf-8", "replace")[-3000:], file=sys.stderr)
                     return 2
             else:
                 shutil.copyfile(p, t / corto(str(p)))
             trabajos.append(p)
-        salida = d / "tecido"
+        salida = d / "woven"
         salida.mkdir(exist_ok=True)
         for p in trabajos:
             n = corto(str(p))
@@ -127,11 +127,11 @@ def main() -> int:
             fuente = p.read_text(encoding="utf-8").replace("\r\n", "\n")
             mapa[n] = lineas(fuente, tex)
             cifras[n] = calculos(fuente, tex, mapa[n])
-    if any(suma(p) != sumas[n] for n, p in zip(conf["ficheros"] + conf["tecido"]["depende"], fuentes + depende)):
-        print("ERROR: un fuente ha cambiado mientras se tejía", file=sys.stderr)
+    if any(suma(p) != sumas[n] for n, p in zip(conf["files"] + conf["woven"]["depends"], fuentes + depende)):
+        print("ERROR: a source changed while weaving", file=sys.stderr)
         return 2
-    (salida / "orixe.json").write_text(json.dumps({"sumas": sumas, "lineas": mapa, "calculos": cifras}) + "\n", encoding="utf-8", newline="\n")
-    print(f"tejidos {len(mapa)} ficheros, {figuras} figuras leídas, {sum(map(len, cifras.values()))} cifras calculadas")
+    (salida / "origin.json").write_text(json.dumps({"sums": sumas, "lines": mapa, "computed": cifras}) + "\n", encoding="utf-8", newline="\n")
+    print(f"{len(mapa)} files woven, {figuras} figures read, {sum(map(len, cifras.values()))} computed numbers")
     return 0
 
 

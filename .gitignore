@@ -1,6 +1,6 @@
-# Diccionario descargado y listas de documentos privados
-datos/gl/
+# Downloaded dictionaries and private documents
+data/gl/
+data/es/
+data/en/
 local/
 __pycache__/
-datos/es/
-datos/en/

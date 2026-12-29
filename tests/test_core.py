@@ -3,10 +3,10 @@ import random
 import shutil
 import unittest
 
-from chejov.comprobar import analizar
-from chejov.conceptos import apariciones
-from chejov.nucleo import buscar, correr, ejecutar, exportar
-from tests.test_comprobar import abrir, decidir
+from chejov.check import analizar
+from chejov.concepts import apariciones
+from chejov.core import buscar, correr, ejecutar, exportar
+from tests.test_check import abrir, decidir
 
 LEAN = os.environ.get("LEAN") or shutil.which("lean")
 
@@ -25,7 +25,7 @@ def al_azar(semilla):
     return quiero, "\n".join(";".join([f"{a} {p}", *(" ".join(map(str, u)) for u in us)]) for a, p, us in ds)
 
 
-@unittest.skipUnless(LEAN, "falta Lean: pon su ruta en LEAN")
+@unittest.skipUnless(LEAN, "Lean is missing: set its path in LEAN")
 class Nucleo(unittest.TestCase):
     def test_al_azar(self):
         for s in range(4):
@@ -57,7 +57,7 @@ class Nucleo(unittest.TestCase):
 
     def test_documento(self):
         doc = abrir("Úsase boosting.\n\nChámase \\emph{bagging}.\n\nChámase \\emph{boosting}, un tipo de bagging.\n\n",
-                    "Úsase boosting.", raices=["c1/t.tex"])
+                    "Úsase boosting.", roots=["c1/t.tex"])
         cs, datos = exportar(doc, analizar(doc, decidir(doc, "bagging", "boosting")))
         self.assertEqual(dict(zip(cs, ejecutar(LEAN, datos))), {"bagging": (1, 1, 1), "boosting": (0, 1, 1)})
 

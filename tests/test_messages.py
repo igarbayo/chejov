@@ -1,18 +1,18 @@
 import unittest
 
-from chejov.automatico import completar
-from chejov.comprobar import analizar
-from chejov.conceptos import vacias
-from chejov.informe import informe
-from chejov.mensajes import REGLAS, mensaje
-from tests.test_comprobar import abrir
+from chejov.detect import completar
+from chejov.check import analizar
+from chejov.concepts import vacias
+from chejov.report import informe
+from chejov.messages import REGLAS, mensaje
+from tests.test_check import abrir
 
 
 def todo(tex):
     doc = abrir(tex)
     d, pistas, resto = completar(doc, vacias())
     r = analizar(doc, d, pistas)
-    r["resto"] = resto
+    r["rest"] = resto
     return doc, d, r
 
 
@@ -22,7 +22,7 @@ class Mensajes(unittest.TestCase):
 
     def test_subraya_lo_que_dice(self):
         doc, _, r = todo("Primeira liña.\nÚsase o bagging moito.\n\nChámase bagging.\n\nVale o bagging.")
-        m = mensaje(doc, r, next(f for f in r["fallos"] if f["regla"] == "orden")).splitlines()
+        m = mensaje(doc, r, next(f for f in r["findings"] if f["rule"] == "order")).splitlines()
         self.assertTrue(m[0].startswith("error[CH01]"))
         for k in (3, 7):
             u, v = m[k + 1].index("^"), m[k + 1].rindex("^") + 1
@@ -31,8 +31,8 @@ class Mensajes(unittest.TestCase):
 
     def test_todos_los_fallos_tienen_mensaje(self):
         doc, d, r = todo("O bagging é mellor. A hessiana é peor porque si.\n\nChámase \\emph{AUC}, e $B$.")
-        self.assertTrue({"sin-fundar", "apoyo-flojo", "sin-presentar", "retomar"} <= {f["regla"] for f in r["fallos"]})
-        for f in r["fallos"]:
+        self.assertTrue({"unsupported", "weak-support", "not-introduced", "not-reused"} <= {f["rule"] for f in r["findings"]})
+        for f in r["findings"]:
             self.assertIn("-->", mensaje(doc, r, f))
         h = informe(doc, d, r)
         self.assertEqual(h.count("<table"), h.count("</table>"))

@@ -1,10 +1,10 @@
 import unittest
 
-from chejov.automatico import c_value, completar, detectar
-from chejov.comprobar import analizar
-from chejov.conceptos import vacias
-from chejov.verificar import repasar
-from tests.test_comprobar import abrir
+from chejov.detect import c_value, completar, detectar
+from chejov.check import analizar
+from chejov.concepts import vacias
+from chejov.verify import repasar
+from tests.test_check import abrir
 
 
 def grados(tex):
@@ -16,7 +16,7 @@ def fallos(tex, d=None):
     d, pistas, _ = completar(doc, d or vacias())
     r = analizar(doc, d, pistas)
     assert not repasar(r, {f.nombre: f.tex for f in doc.fs})[0]
-    return {(f["regla"], f["concepto"]) for f in r["fallos"]}
+    return {(f["rule"], f["concept"]) for f in r["findings"]}
 
 
 class Automatico(unittest.TestCase):
@@ -59,17 +59,17 @@ class Automatico(unittest.TestCase):
     def test_siglas(self):
         doc = abrir("A característica operativa do receptor (COR) é útil. A COR mide.")
         d, _, _ = completar(doc, vacias())
-        self.assertEqual(d["conceptos"].get("característica operativa do receptor", {}).get("sinonimos"), ["COR"])
+        self.assertEqual(d["concepts"].get("característica operativa do receptor", {}).get("synonyms"), ["COR"])
 
     def test_reglas(self):
-        self.assertIn(("orden", "bagging"), fallos("Úsase bagging.\n\nChámase bagging.\n\nBagging."))
-        self.assertIn(("retomar", "bagging"), fallos("Chámase bagging."))
-        self.assertIn(("sin-presentar", "bagging"), fallos("Úsase bagging.\n\nBagging."))
+        self.assertIn(("order", "bagging"), fallos("Úsase bagging.\n\nChámase bagging.\n\nBagging."))
+        self.assertIn(("not-reused", "bagging"), fallos("Chámase bagging."))
+        self.assertIn(("not-introduced", "bagging"), fallos("Úsase bagging.\n\nBagging."))
         self.assertEqual(fallos("Chámase bagging.\n\nÚsase bagging."), set())
 
     def test_formula_explicada_en_su_parrafo(self):
-        self.assertNotIn(("orden", "$J$"), fallos("Vale $2+J$, con $J$ a suma dos pesos.\n\nVale $J$."))
-        self.assertIn(("orden", "$J$"), fallos("Vale $2+J$.\n\nUsamos $3+J$, con $J$ a suma dos pesos.\n\nVale $J$."))
+        self.assertNotIn(("order", "$J$"), fallos("Vale $2+J$, con $J$ a suma dos pesos.\n\nVale $J$."))
+        self.assertIn(("order", "$J$"), fallos("Vale $2+J$.\n\nUsamos $3+J$, con $J$ a suma dos pesos.\n\nVale $J$."))
 
     def test_orden_de_los_avisos(self):
         v = c_value({("a",): 5, ("a", "b"): 4, ("a", "b", "c"): 3, ("d",): 5, ("e", "a"): 1})
@@ -82,9 +82,9 @@ class Automatico(unittest.TestCase):
 
     def test_manda_la_persona(self):
         d = vacias()
-        d["palabras"]["bagging"] = "conocido"
+        d["words"]["bagging"] = "known"
         self.assertEqual(fallos("Úsase bagging.\n\nBagging.", d), set())
-        d = {**vacias(), "conceptos": {"bagging": {"sinonimos": ["embolsado"]}}}
+        d = {**vacias(), "concepts": {"bagging": {"synonyms": ["embolsado"]}}}
         self.assertEqual(fallos("Bagging.\n\nEmbolsado.", d), set())
 
 

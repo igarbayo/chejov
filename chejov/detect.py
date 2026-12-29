@@ -1,20 +1,20 @@
-"""Decide sin ayuda qué es un concepto, con pruebas que se pueden enseñar.
+"""Decides on its own what a concept is, with evidence that can be shown.
 
-- Grado A: el texto lo presenta (lo nombra, lo define o lo destaca). Se le exige todo.
-- Grado B: es propio de este texto (palabra rara en la lengua general o expresión que se repite), pero nadie lo
-  presenta. Se avisa.
+- Grade A: the text introduces it (names it, defines it or highlights it). Every rule applies.
+- Grade B: it is specific to this text (a word that is rare in general language, or an expression that repeats), but
+  nobody introduces it. This gives a warning.
 
-Ninguna palabra se pierde: lo que no llega a B queda en `resto`, con su puntuación.
+No word is lost: whatever does not reach B is kept in the rest, with its score.
 """
 import math
 import re
 from collections import Counter, defaultdict
 from dataclasses import dataclass, field
 
-from . import referencia
-from .conceptos import apariciones
-from .documento import Documento
-from .simbolos import como_clave
+from . import reference
+from .concepts import apariciones
+from .document import Documento
+from .symbols import como_clave
 
 SABIDO = {f"$\\mathbb{{{x}}}$" for x in "NZQRC"}
 CLAVE, CLAVE_COMPUESTA, LARGO, LARGO_B = 0.3, 0.06, 8, 4
@@ -32,10 +32,10 @@ class Pista:
 
 
 class Rareza:
-    """Cuántas veces más sale una palabra aquí que en la lengua general."""
+    """How many times more often a word appears here than in general language."""
 
     def __init__(self, doc: Documento):
-        self.n, self.df = referencia.cargar(doc.l.codigo)
+        self.n, self.df = reference.cargar(doc.l.codigo)
         self.tf = Counter(doc.lema(t.texto) for f in doc.fs for t in f.tokens if t.clase == "nominal")
         self.total = sum(self.tf.values()) + POCO
         self.formas = defaultdict(set)
@@ -53,7 +53,7 @@ class Rareza:
 
 
 def compuestos(doc: Documento) -> dict[tuple, list[tuple[int, int, int]]]:
-    """Todas las expresiones de una a LARGO palabras con contenido, con sus apariciones."""
+    """Every expression of one to LARGO content words, with its occurrences."""
     r = defaultdict(list)
     for i, f in enumerate(doc.fs):
         for s in f.sintagmas:
@@ -66,10 +66,10 @@ def compuestos(doc: Documento) -> dict[tuple, list[tuple[int, int, int]]]:
 
 
 def acto(doc: Documento, x: tuple, rara: bool, fin: bool) -> str:
-    """Con qué palabras se presenta algo en esta aparición, o nada. `fin`: el término llega al final del sintagma."""
+    """The words that introduce something at this occurrence, or nothing. `fin`: the term reaches the end of the phrase."""
     i, a, b = x
     f, l = doc.fs[i], doc.l
-    if f.en_titulo(a) or f.zona(a) not in ("texto", "fórmula"):
+    if f.en_titulo(a) or f.zona(a) not in ("text", "formula"):
         return ""
     u, v = f.tramo(f.oraciones, a)
     antes, tras = f.texto[u:a], f.texto[b:v]
@@ -78,7 +78,7 @@ def acto(doc: Documento, x: tuple, rara: bool, fin: bool) -> str:
     if en and not rara and re.search(r"\\item\s*\{?\\text\w+$", f.tex[:en[0]].rstrip()) and f.tex[b:en[1] + 1].strip().rstrip("}").endswith(":"):
         return ""  # «\item \textbf{Vantaxe:}» es un rótulo
     if en and not re.search(r"\w", re.sub(l.art + "$", "", f.texto[en[0]:a])) and not re.search(r"\w", re.sub(r"\w+" + l.adverbio + r"\b", "", f.texto[b:en[1]])):
-        return "destacado"
+        return "highlighted"
     if en is None and any(z[0] < b and a < z[1] for z in f.destacado):
         return ""
     if fin and (m := l.antes.search(antes)):
@@ -86,12 +86,12 @@ def acto(doc: Documento, x: tuple, rara: bool, fin: bool) -> str:
     if rara and l.solo_art.match(antes) and (m := l.despues.match(tras)):
         return "«… " + " ".join(m[0].replace("\x01", " ").split()).lstrip(", ") + " …»"
     if l.solo_art.match(antes) and re.match(r"\s*:", tras) and "\\item" in f.tex[max(0, u - 12):a]:
-        return "entrada de una lista"
+        return "list entry"
     return ""
 
 
 def nombre(doc: Documento, s: list) -> bool:
-    """El sintagma acaba en un sustantivo, quizá con adjetivos detrás. Lo que no está en el diccionario vale."""
+    """The phrase ends in a noun, maybe followed by adjectives. Words missing from the dictionary count."""
     for t in reversed([t for t in s if t.clase == "nominal"]):
         w = t.texto.lower()
         clases = {e[0] if e[:3] != "VMP" else "A" for _, e in doc.r.d.get(w, ())}
@@ -103,18 +103,18 @@ def nombre(doc: Documento, s: list) -> bool:
 
 
 def acto_simbolo(doc: Documento, i: int, ps: list, k: int) -> str:
-    """Un símbolo se presenta si la frase le pone nombre, si se iguala a algo o si se dice dónde está."""
+    """A symbol is introduced if the sentence names it, if it is set equal to something or if its domain is given."""
     f, p, l = doc.fs[i], ps[k], doc.l
     ps = [q for q in ps if q.clave not in ("$", "$$")]
     k = ps.index(p)
-    if f.zona(p.ini) != "fórmula" or f.en_titulo(p.ini):
+    if f.zona(p.ini) != "formula" or f.en_titulo(p.ini):
         return ""
     u, _ = f.tramo(f.oraciones, p.ini)
-    ini = next(a for a, b, t in f.zonas if t == "fórmula" and a <= p.ini < b)
+    ini = next(a for a, b, t in f.zonas if t == "formula" and a <= p.ini < b)
     antes = re.sub(r"\([^()]*\)[\s,]*$", "", f.texto[u:ini].rstrip()).rstrip(" \n\x01,")
     if l.sexa.search(antes):
-        return "«sexa …»"
-    fin = next(b for a, b, t in f.zonas if t == "fórmula" and a <= p.ini < b)
+        return "let … be"
+    fin = next(b for a, b, t in f.zonas if t == "formula" and a <= p.ini < b)
     if k == 0 and l.presenta.search(antes) and (m := l.aposicion.match(f.texto[fin:f.tramo(f.oraciones, p.ini)[1]])) \
             and all(q.clave in ("_", "^", "(", ")", ",", "'") or q.simbolo or q.clave.isdigit() for q in ps):
         return "«" + " ".join(m[0].replace("\x01", " ").split()) + " …»"
@@ -129,12 +129,12 @@ def acto_simbolo(doc: Documento, i: int, ps: list, k: int) -> str:
             return "«" + s[-1].texto + " …»"
         sig = next((q for q in ps[1:] if q.clave not in ("_", "^", "(", ")", ",") and not q.simbolo and not q.clave.isdigit()), None)
         if sig and sig.clave in ("=", "\\in", "\\colon", "\\subset", "\\subseteq"):
-            return "se iguala o se dice dónde está"
+            return "set equal to something, or its domain is given"
     return ""
 
 
 def siglas(doc: Documento) -> dict[tuple, tuple]:
-    """sigla -> (nombre completo, dónde). «curva característica operativa (COR)»: la sigla y lo que va delante son lo mismo si cuadran las iniciales."""
+    """acronym -> (full name, where). "receiver operating characteristic (ROC)": the acronym and the words before it are the same if the initials match."""
     r = {}
     for i, f in enumerate(doc.fs):
         for s in f.sintagmas:
@@ -150,9 +150,9 @@ def siglas(doc: Documento) -> dict[tuple, tuple]:
 
 
 def c_value(veces: dict[tuple, int]) -> dict[tuple, float]:
-    """Usos de cada expresión, menos la media de los de las más largas que la llevan dentro, por el logaritmo de su tamaño.
+    """Uses of each expression, minus the average uses of the longer ones that contain it, times the logarithm of its size.
 
-    Es la medida de Frantzi, Ananiadou y Mima (2000), con log2(n + 1) para que las palabras sueltas también cuenten."""
+    This is the measure of Frantzi, Ananiadou and Mima (2000), with log2(n + 1) so that single words count too."""
     dentro = defaultdict(list)
     for k, n in veces.items():
         if n > 1:
@@ -162,7 +162,7 @@ def c_value(veces: dict[tuple, int]) -> dict[tuple, float]:
 
 
 def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
-    """(pistas, resto con su puntuación), en orden de lectura."""
+    """(clues, the rest with its score), in reading order."""
     raro, todos, l = Rareza(doc), compuestos(doc), doc.l
     veces = {k: len(set(v)) for k, v in todos.items()}
     # Una expresión que siempre va dentro de la misma más larga no existe por su cuenta.
@@ -191,7 +191,7 @@ def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
             all(propios.get(w, False) for w in tocadas[k]) and k[0] not in doc.r.d)
 
     def expresion(k, clave):
-        """Se repite, no es siempre parte de otra y no es una suma de palabras cualquiera."""
+        """It repeats, it is not always part of another one and it is not just any sum of words."""
         compuesta = any((l,) in presentadas for l in k)  # «escala das covariables» no es un término nuevo
         return len(k) <= LARGO_B and k not in dentro and clave > CLAVE_COMPUESTA and veces[k] > 1 + 2 * compuesta \
             and not l.generica & (tocadas[k] | set(k)) and not l.conjuncion & tocadas[k]
@@ -203,12 +203,12 @@ def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
         clave = max(raro(l) for l in k)
         ps = [(x, p) for x in sorted(set(xs)) if (p := acto(doc, x, clave > CLAVE, (x[0], x[2]) in finales))]
         if k in con_sigla and not doc.fs[con_sigla[k][0][0]].en_titulo(con_sigla[k][0][1]):
-            ps = sorted([*ps, (con_sigla[k][0], f"se le da la sigla {con_sigla[k][1]}")])
+            ps = sorted([*ps, (con_sigla[k][0], f"given the acronym {con_sigla[k][1]}")])
         if ps:
             r[k] = Pista(forma(xs), "A", sorted({p for _, p in ps}), ps[0][0], clave)
         elif suelta(k, clave) if len(k) == 1 else expresion(k, clave):
-            por = f"sale {clave:.0f} veces más que en la lengua general" if clave >= 2 else "propia de este texto"
-            r[k] = Pista(forma(xs), "B", [por] + ([f"expresión que se repite {veces[k]} veces"] if len(k) > 1 else []), None, clave)
+            por = f"{clave:.0f} times more frequent than in general language" if clave >= 2 else "specific to this text"
+            r[k] = Pista(forma(xs), "B", [por] + ([f"expression repeated {veces[k]} times"] if len(k) > 1 else []), None, clave)
         elif len(k) == 1:
             resto.append((forma(xs), clave))
     # Si «matriz de confusión» ya está, sus trozos no se presentan aparte salvo que tengan su propio acto.
@@ -225,7 +225,7 @@ def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
             for k, p in enumerate(ps):
                 if p.simbolo and como_clave(p) not in SABIDO:
                     c = como_clave(p)
-                    v = vistos.setdefault(c, Pista(c, "B", ["símbolo"], None, 1.0))
+                    v = vistos.setdefault(c, Pista(c, "B", ["symbol"], None, 1.0))
                     v.peso += 1
                     if v.grado == "B" and (q := acto_simbolo(doc, i, ps, k)):
                         vistos[c] = Pista(c, "A", [q], (i, p.ini, p.fin), 1.0, v.peso)
@@ -233,19 +233,19 @@ def detectar(doc: Documento) -> tuple[list[Pista], list[tuple[str, float]]]:
 
 
 def completar(doc: Documento, d: dict) -> tuple[dict, dict[str, Pista], list]:
-    """Rellena lo que la persona no ha decidido. Lo que ella dijo manda siempre."""
+    """Fills in what the person has not decided. What they said always wins."""
     pistas, resto = detectar(doc)
-    suyas = {doc.clave(t): c for c, x in d["conceptos"].items() for t in [c, *x.get("sinonimos", [])]}
-    con, usadas = dict(d["conceptos"]), {}
+    suyas = {doc.clave(t): c for c, x in d["concepts"].items() for t in [c, *x.get("synonyms", [])]}
+    con, usadas = dict(d["concepts"]), {}
     alias, humanas = {s: l for s, (l, _) in siglas(doc).items()}, set(suyas)
     por_clave = {doc.clave(p.texto): p for p in pistas}
     for p in pistas:
         k = doc.clave(p.texto)
-        if not k or k in suyas or all(d["palabras"].get(l) in ("corriente", "conocido") for l in k):
+        if not k or k in suyas or all(d["words"].get(l) in ("ordinary", "known") for l in k):
             continue
         if k in alias and por_clave.get(alias[k]) is not None and alias[k] not in humanas:
             continue  # la sigla va como sinónimo de su nombre completo
         sin = [por_clave[s].texto if s in por_clave else s[0].upper() for s, l in alias.items() if l == k and s not in humanas]
-        con[p.texto], usadas[p.texto] = {"sinonimos": sin}, p
+        con[p.texto], usadas[p.texto] = {"synonyms": sin}, p
         suyas[k] = p.texto
-    return {**d, "conceptos": con}, usadas, resto
+    return {**d, "concepts": con}, usadas, resto
