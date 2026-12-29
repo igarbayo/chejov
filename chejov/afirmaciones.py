@@ -66,15 +66,19 @@ def entornos(tex: str) -> list[tuple[int, int, str]]:
 
 def verbos(doc: Documento, f, a: int, b: int) -> list:
     """Palabras que pueden ser un verbo en forma personal."""
-    r, previa = [], ""
+    r, previa, antes = [], "", ""
     for t in f.tokens:
         if a <= t.pos < b and f.zona(t.pos) == "texto" and not ES_DECIR.match(f.texto, t.pos):
             w = t.texto.lower()
             es = [e for _, e in doc.r.d.get(w, ()) if e[0] == "V" and e[2] in "ISM"]
-            if t.clase == "verbo" and (es or w not in doc.r.d) or t.clase == "cerrada" and es and w not in ("para", "como", "entre", "sobre", "baixo", "bajo") \
-                    or t.clase == "nominal" and es and previa not in doc.l.deter | doc.l.enlace and not re.search(r"\d\W*$", f.texto[max(a, t.pos - 4):t.pos]):
+            # «MentHlth: días…», «de mala saúde»: ahí no puede haber un verbo.
+            solo_nombre = re.search(r":\W*$", f.texto[max(a, t.pos - 4):t.pos]) or antes in doc.l.deter | doc.l.enlace and previa in doc.r.d \
+                and all(e[0] == "A" for _, e in doc.r.d[previa])
+            if t.clase == "verbo" and (es or w not in doc.r.d) or w not in doc.r.d and doc.l.paso.fullmatch(w) or t.clase == "cerrada" and es and w not in ("para", "como", "entre", "sobre", "baixo", "bajo") \
+                    or t.clase == "nominal" and nosotros(doc, w) and previa not in doc.l.deter \
+                    or t.clase == "nominal" and es and not solo_nombre and previa not in doc.l.deter | doc.l.enlace and not re.search(r"\d\W*$", f.texto[max(a, t.pos - 4):t.pos]):
                 r.append((t.clase == "nominal", len(r), w))
-            previa = w
+            antes, previa = previa, w
     return [w for *_, w in sorted(r)]  # antes los que solo pueden ser verbo
 
 
@@ -82,6 +86,22 @@ def principal(doc: Documento, f, a: int, b: int, vs: list) -> bool:
     """Tiene un verbo propio. «Zona na que a distancia é menor» solo lo tiene en la relativa: es un trozo, no dice nada."""
     m = RELATIVO.search(f.texto, a, b)
     return len(vs) > 1 or bool(vs) and (not m or bool(verbos(doc, f, a, m.start())) or not re.search(r"\w", f.texto[a:m.start()]))
+
+
+def cabeza(doc: Documento, f, a: int, b: int) -> int:
+    """Dónde empieza la principal: «dado que hay erro, construímos un intervalo» dice lo que hace el autor."""
+    m = doc.l.previa.match(f.texto[a:b])
+    return a + m.end() if m else a
+
+
+def da_paso(doc: Documento, f, a: int, b: int) -> bool:
+    """El paso es la principal. En «el papel es esencial, ya que se usa…» el verbo que manda es otro."""
+    c = cabeza(doc, f, a, b)
+    m = doc.l.paso.search(f.texto[c:b])
+    if not m:
+        m = doc.l.paso.search(f.texto[a:b])
+        return bool(m) and not m[0].lower().startswith("se ")
+    return not (m[0].lower().startswith("se ") and any(doc.r.d.get(w) and not nombre(doc, w) for w in verbos(doc, f, c, c + m.start())))
 
 
 def nosotros(doc: Documento, w: str) -> bool:
@@ -135,6 +155,9 @@ def leer(doc, i, a, b, env, clases_etiqueta, cifras) -> Oracion:
     dentro = {t for x, y, t in env if x <= a and b <= y}
     pie = "\\caption" in f.limpio[max(0, a - 1):a + 9]
     vs = verbos(doc, f, a, b)
+    suyo = (verbos(doc, f, cabeza(doc, f, a, b), b) or vs or [""])[0]  # el verbo de la principal
+    # «Para comprobalo, engádese unha» es un paso; «se x aumenta, a odds multiplícase» lleva sujeto y dice lo que pasa.
+    abre = suyo == (vs or [""])[0] or f.texto[cabeza(doc, f, a, b):b].lower().lstrip(" \n\x00\x01").startswith(suyo)
     o = Oracion(i, a, b, "afirmación")
     o.tipos = [t for t, p in l.tipos if p.search(texto)]
     sin_refs = re.sub(r"\\(?:eq)?ref\{[^{}]*\}|\\cite(?:\[[^\]]*\])?\{[^{}]*\}", lambda m: " " * len(m[0]), crudo)
@@ -155,10 +178,9 @@ def leer(doc, i, a, b, env, clases_etiqueta, cifras) -> Oracion:
         o.clase = "del texto"
     elif l.propio.search(texto) and not l.informa.search(texto):
         o.clase = "del texto"
-    elif not l.informa.search(texto) and (
-            PLAN.match(vs[0]) or nosotros(doc, vs[0]) and all(nosotros(doc, v) or nombre(doc, v) for v in vs)):
+    elif not l.informa.search(texto) and (PLAN.match(suyo) and abre or nosotros(doc, suyo) and not l.somos.match(suyo)):
         o.clase = "paso"
-    elif not pie and not l.informa.search(texto) and (l.paso.search(vs[0]) or l.paso.search(texto)) and not l.resulta.match(vs[0]) and not {"comparación", "valoración"} & set(o.tipos):
+    elif not pie and not l.informa.search(texto) and (l.paso.search(suyo) and abre or da_paso(doc, f, a, b)) and not l.resulta.match(suyo) and not {"comparación", "valoración"} & set(o.tipos):
         o.clase = "paso"
     elif not principal(doc, f, a, b, vs):
         o.clase = "sin verbo"
