@@ -8,87 +8,94 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Lock
 
-from .concepts import ancla, apariciones, cargar_decisiones, fichas, guardar_decisiones, presentado, propuesta, terminos, validar
-from .document import Documento, ErrorEntrada
+from .concepts import anchor, occurrences, load_decisions, cards, save_decisions, introduced, proposal, terms, validate
+from .document import Document, InputError
 
-PAGINA = Path(__file__).with_name("classify.html")
+PAGE = Path(__file__).with_name("classify.html")
 
 
-class Conflicto(Exception):
+class Conflict(Exception):
     """The saved decisions or the text changed elsewhere: nothing is overwritten."""
 
 
-class Sesion:
-    def __init__(self, documento: Path, decisiones: Path):
-        self.documento, self.decisiones, self.cerrojo = documento, decisiones, Lock()
-        self.doc = Documento.abrir(documento)
-        self.fichas = fichas(self.doc)
-        self.rutas = [documento.parent / n for n in self.doc.conf["files"] + self.doc.conf.get("woven", {}).get("depends", [])]
-        self.texto = self.sellos()
-        cargar_decisiones(decisiones)
+class Session:
+    """The document and the decisions while the page is open. It refuses to save if either changed on disk."""
 
-    def sellos(self) -> list:
-        return [hashlib.sha256(r.read_bytes()).hexdigest() for r in self.rutas]
+    def __init__(self, document: Path, decisions: Path):
+        self.document, self.decisions, self.lock = document, decisions, Lock()
+        self.doc = Document.open_document(document)
+        self.cards = cards(self.doc)
+        self.file_paths = [document.parent / n for n in self.doc.conf["files"] + self.doc.conf.get("woven", {}).get("depends", [])]
+        self.text = self.fingerprints()
+        load_decisions(decisions)
+
+    def fingerprints(self) -> list:
+        """Checksums of the files of the document, to notice changes."""
+        return [hashlib.sha256(r.read_bytes()).hexdigest() for r in self.file_paths]
 
     def rev(self) -> str:
-        return hashlib.sha256(self.decisiones.read_bytes()).hexdigest() if self.decisiones.exists() else ""
+        """Checksum of the decisions file: the page has to send it back when saving."""
+        return hashlib.sha256(self.decisions.read_bytes()).hexdigest() if self.decisions.exists() else ""
 
-    def claves(self, d: dict) -> dict:
-        return {t: list(self.doc.clave(t)) for ts in terminos(d).values() for t in ts}
+    def keys_of(self, d: dict) -> dict:
+        return {t: list(self.doc.key(t)) for ts in terms(d).values() for t in ts}
 
-    def datos(self) -> dict:
-        d = cargar_decisiones(self.decisiones)
-        return {"title": self.documento.parent.name, "cards": self.fichas, "decisions": d, "rev": self.rev(),
-                "keys": self.claves(d)}
+    def data(self) -> dict:
+        d = load_decisions(self.decisions)
+        return {"title": self.document.parent.name, "cards": self.cards, "decisions": d, "rev": self.rev(),
+                "keys": self.keys_of(d)}
 
-    def guardar(self, d: dict, rev: str) -> dict:
-        with self.cerrojo:
+    def save_decisions_checked(self, d: dict, rev: str) -> dict:
+        """Saves only if nothing changed since the page was loaded."""
+        with self.lock:
             if self.rev() != rev:
-                raise Conflicto("the decisions changed in another tab or by hand; reload the page")
-            if self.sellos() != self.texto:
-                raise Conflicto("the text of the document has changed; close the program and open it again")
-            validar(d)
-            nada = [c for c, a in apariciones(self.doc, terminos(d)).items() if not a]
-            guardar_decisiones(self.decisiones, d)
-            return {"rev": self.rev(), "keys": self.claves(d), "not_found": nada}
+                raise Conflict("the decisions changed in another tab or by hand; reload the page")
+            if self.fingerprints() != self.text:
+                raise Conflict("the text of the document has changed; close the program and open it again")
+            validate(d)
+            nothing = [c for c, a in occurrences(self.doc, terms(d)).items() if not a]
+            save_decisions(self.decisions, d)
+            return {"rev": self.rev(), "keys": self.keys_of(d), "not_found": nothing}
 
-    def presentaciones(self) -> list[dict]:
-        d, r = cargar_decisiones(self.decisiones), []
-        for c, ap in apariciones(self.doc, terminos(d)).items():
+    def introductions(self) -> list[dict]:
+        """For each concept, its occurrences and where it seems to be introduced."""
+        d, r = load_decisions(self.decisions), []
+        for c, ap in occurrences(self.doc, terms(d)).items():
             if not ap:
                 continue
-            aviso = ""
+            warning = ""
             try:
-                x, confirmado = presentado(self.doc, c, d["concepts"][c], ap)
-            except ErrorEntrada as e:
-                x, confirmado, aviso = propuesta(self.doc, ap), False, str(e)
-            lugares = []
+                x, confirmed = introduced(self.doc, c, d["concepts"][c], ap)
+            except InputError as e:
+                x, confirmed, warning = proposal(self.doc, ap), False, str(e)
+            places = []
             for i, a, b in ap:
                 f = self.doc.fs[i]
-                u, v = f.tramo(f.oraciones, a)
-                lugares.append({"where": self.doc.donde(i, a), "before": f.tex[u:a], "word": f.tex[a:b],
-                                "after": f.tex[b:max(b, v)], "title": f.en_titulo(a), "anchor": ancla(self.doc, i, a, b)})
-            r.append({"concept": c, "chosen": ap.index(x), "confirmed": confirmado, "warning": aviso, "places": lugares})
+                u, v = f.span(f.sentences, a)
+                places.append({"where": self.doc.where(i, a), "before": f.tex[u:a], "word": f.tex[a:b],
+                                "after": f.tex[b:max(b, v)], "title": f.in_heading(a), "anchor": anchor(self.doc, i, a, b)})
+            r.append({"concept": c, "chosen": ap.index(x), "confirmed": confirmed, "warning": warning, "places": places})
         return r
 
 
-def servidor(s: Sesion, puerto: int) -> ThreadingHTTPServer:
-    class Manejador(BaseHTTPRequestHandler):
-        def responder(self, codigo: int, cuerpo: bytes, tipo: str = "application/json") -> None:
-            self.send_response(codigo)
-            self.send_header("Content-Type", tipo + "; charset=utf-8")
-            self.send_header("Content-Length", str(len(cuerpo)))
+def server(s: Session, port: int) -> ThreadingHTTPServer:
+    """HTTP server for this computer only: it checks the host and a header no other website can send."""
+    class Handler(BaseHTTPRequestHandler):
+        def respond(self, code: int, body: bytes, type_name: str = "application/json") -> None:
+            self.send_response(code)
+            self.send_header("Content-Type", type_name + "; charset=utf-8")
+            self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.send_header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; "
                              "script-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'")
             self.end_headers()
-            self.wfile.write(cuerpo)
+            self.wfile.write(body)
 
-        def json(self, codigo: int, x) -> None:
-            self.responder(codigo, json.dumps(x, ensure_ascii=False).encode())
+        def json(self, code: int, x) -> None:
+            self.respond(code, json.dumps(x, ensure_ascii=False).encode())
 
-        def de_aqui(self) -> bool:
+        def is_local(self) -> bool:
             n = self.server.server_address[1]
             if self.headers.get("Host") in (f"127.0.0.1:{n}", f"localhost:{n}"):
                 return True
@@ -98,44 +105,44 @@ def servidor(s: Sesion, puerto: int) -> ThreadingHTTPServer:
             return False
 
         def do_GET(self) -> None:
-            if not self.de_aqui():
+            if not self.is_local():
                 return
             try:
                 if self.path == "/":
-                    self.responder(200, PAGINA.read_bytes(), "text/html")
+                    self.respond(200, PAGE.read_bytes(), "text/html")
                 elif self.path == "/data":
-                    self.json(200, s.datos())
+                    self.json(200, s.data())
                 elif self.path == "/introductions":
-                    self.json(200, s.presentaciones())
+                    self.json(200, s.introductions())
                 else:
                     self.json(404, {"error": "not found"})
-            except (ErrorEntrada, OSError, ValueError) as e:
+            except (InputError, OSError, ValueError) as e:
                 self.json(400, {"error": str(e)})
 
         def do_POST(self) -> None:
-            if not self.de_aqui():
+            if not self.is_local():
                 return
             n = self.headers.get("Content-Length", "")
-            # Otra web no puede poner esta cabecera sin permiso, y no se da.
+            # Another website cannot set this header without permission, and it is never given.
             if self.path != "/save" or "X-Chejov" not in self.headers or not n.isdigit() or int(n) > 5_000_000:
                 if n.isdigit() and int(n) <= 5_000_000:
-                    self.rfile.read(int(n))  # si no se lee, Windows corta la conexión antes de la respuesta
+                    self.rfile.read(int(n))  # if it is not read, Windows drops the connection before the response
                 self.close_connection = True
                 return self.json(403, {"error": "request not allowed"})
             try:
                 x = json.loads(self.rfile.read(int(n)))
                 if not isinstance(x, dict) or set(x) != {"decisions", "rev"}:
-                    raise ErrorEntrada("malformed request")
-                self.json(200, s.guardar(x["decisions"], x["rev"]))
-            except Conflicto as e:
+                    raise InputError("malformed request")
+                self.json(200, s.save_decisions_checked(x["decisions"], x["rev"]))
+            except Conflict as e:
                 self.json(409, {"error": str(e)})
-            except (ErrorEntrada, OSError, ValueError, TypeError, AttributeError, KeyError) as e:
+            except (InputError, OSError, ValueError, TypeError, AttributeError, KeyError) as e:
                 self.json(400, {"error": str(e)})
 
         def log_message(self, *a) -> None:
             pass
 
-    return ThreadingHTTPServer(("127.0.0.1", puerto), Manejador)
+    return ThreadingHTTPServer(("127.0.0.1", port), Handler)
 
 
 def main() -> int:
@@ -146,13 +153,13 @@ def main() -> int:
     a.add_argument("--no-open", action="store_true")
     x = a.parse_args()
     try:
-        s = Sesion(x.document, x.decisions or x.document.with_name("decisions.json"))
-        h = servidor(s, x.port)
-    except (ErrorEntrada, OSError, ValueError) as e:
+        s = Session(x.document, x.decisions or x.document.with_name("decisions.json"))
+        h = server(s, x.port)
+    except (InputError, OSError, ValueError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     url = f"http://127.0.0.1:{h.server_address[1]}/"
-    print(f"{url}\nSaved automatically in {s.decisiones}. Control + C to close.", flush=True)
+    print(f"{url}\nSaved automatically in {s.decisions}. Control + C to close.", flush=True)
     if not x.no_open:
         webbrowser.open(url)
     try:

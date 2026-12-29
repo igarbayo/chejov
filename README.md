@@ -182,7 +182,7 @@ reason = "only mentioned as background"
 | `the second opinion needs…` | Run the two commands in the message |
 | `THE VERIFIER DISAGREES` | This is a bug in chejov: please open an issue |
 
-Questions and bugs go to the [issues](https://github.com/igarbayo/chejov/issues), with the full message and, if you can, a bit of text that reproduces it. To run the tests: `py -3 -m unittest discover -s tests -t .`
+Questions and bugs go to the [issues](https://github.com/igarbayo/chejov/issues), with the full message and, if you can, a bit of text that reproduces it. To change something, start with [how the code is organised](docs/ARCHITECTURE.md) and [CONTRIBUTING](CONTRIBUTING.md).
 
 ## License
 
