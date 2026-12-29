@@ -1,6 +1,6 @@
 # How the code is organised
 
-The exact rules are in the [specification](../SPEC.md). This page says where each thing lives and how the text goes from one file to the next.
+The exact rules are in the [specification](../SPEC.md). This page is the map: where each thing lives and how the text goes from one file to the next. [How it works inside](internals/README.md) explains each part in depth (language processing, concepts, claims, rules, Lean, the model), and the [decision records](decisions/README.md) say why it is done that way.
 
 ## The path of a text
 

@@ -4,6 +4,7 @@ from collections import Counter, defaultdict
 from pathlib import Path
 
 from .dictionary import load
+from .language import LANGUAGES, detect_language
 from .recognize import Recognizer, hide
 
 
@@ -11,9 +12,13 @@ def main() -> None:
     a = argparse.ArgumentParser()
     a.add_argument("tex", nargs="+", type=Path)
     a.add_argument("--output", type=Path, required=True)
+    a.add_argument("--language", choices=sorted(LANGUAGES), help="detected if missing")
     x = a.parse_args()
     x.output.mkdir(parents=True, exist_ok=True)
-    r, kinds, hidden = Recognizer(load()), Counter(), Counter()
+    language = x.language or detect_language("\n".join(f.read_text(encoding="utf-8") for f in x.tex))
+    if not language:
+        a.error("cannot tell the language: add --language")
+    r, kinds, hidden = Recognizer(load(language), LANGUAGES[language]), Counter(), Counter()
     docs = []
     for f in x.tex:
         t, c = hide(f.read_text(encoding="utf-8"))

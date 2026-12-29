@@ -4,7 +4,7 @@ Bugs and questions go to the [issues](https://github.com/igarbayo/chejov/issues)
 
 ## Changing the code
 
-1. Follow the [quick start](README.md#quick-start), and read [how the code is organised](docs/ARCHITECTURE.md).
+1. Follow the [quick start](README.md#quick-start), and read [how the code is organised](docs/ARCHITECTURE.md). The part you want to change has [its own page](docs/internals/README.md).
 2. Make your change in a branch, with a test that fails without it.
 3. Run the tests: `py -3 -m unittest discover -s tests -t .` To include the ones that compare with Lean, set `LEAN` to the path of Lean 4.37.1.
 4. Open a pull request. The tests and the proofs run on their own.
