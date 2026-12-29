@@ -1,34 +1,34 @@
-"""Decisiones de la persona y apariciones de cada concepto."""
+"""Decisions made by the person, and occurrences of each concept."""
 import json
 import os
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .documento import VERBO_DEF, Documento, ErrorEntrada
-from .simbolos import como_clave, con_indices
+from .document import VERBO_DEF, Documento, ErrorEntrada
+from .symbols import como_clave, con_indices
 
-TIPOS = ("corriente", "concepto", "conocido")
+TIPOS = ("ordinary", "concept", "known")
 
 
 def vacias() -> dict:
-    return {"version": 1, "palabras": {}, "conceptos": {}}
+    return {"version": 1, "words": {}, "concepts": {}}
 
 
 def validar(d: dict) -> dict:
-    if not isinstance(d, dict) or set(d) != {"version", "palabras", "conceptos"} or d["version"] != 1:
-        raise ErrorEntrada("decisiones: formato desconocido")
-    for p, t in d["palabras"].items():
+    if not isinstance(d, dict) or set(d) != {"version", "words", "concepts"} or d["version"] != 1:
+        raise ErrorEntrada("decisions: unknown format")
+    for p, t in d["words"].items():
         if t not in TIPOS:
-            raise ErrorEntrada(f"decisiones: «{p}» tiene un tipo desconocido: {t!r}")
-    for c, x in d["conceptos"].items():
-        if not c.strip() or not isinstance(x, dict) or set(x) - {"sinonimos", "presentado"}:
-            raise ErrorEntrada(f"decisiones: concepto mal formado: {c!r}")
-        s = x.get("sinonimos", [])
+            raise ErrorEntrada(f"decisions: «{p}» has an unknown type: {t!r}")
+    for c, x in d["concepts"].items():
+        if not c.strip() or not isinstance(x, dict) or set(x) - {"synonyms", "introduced"}:
+            raise ErrorEntrada(f"decisions: malformed concept: {c!r}")
+        s = x.get("synonyms", [])
         if not isinstance(s, list) or not all(isinstance(y, str) and y.strip() for y in s):
-            raise ErrorEntrada(f"decisiones: sinónimos mal formados en «{c}»")
-        a = x.get("presentado")
-        if a is not None and (set(a) != {"fichero", "cita", "desde"} or not isinstance(a["desde"], int)):
-            raise ErrorEntrada(f"decisiones: «presentado» mal formado en «{c}»")
+            raise ErrorEntrada(f"decisions: malformed synonyms in «{c}»")
+        a = x.get("introduced")
+        if a is not None and (set(a) != {"file", "quote", "offset"} or not isinstance(a["offset"], int)):
+            raise ErrorEntrada(f"decisions: malformed introduced in «{c}»")
     return d
 
 
@@ -44,20 +44,20 @@ def guardar_decisiones(ruta: Path, d: dict) -> None:
 
 
 def ancla(doc: Documento, i: int, pos: int, fin: int) -> dict:
-    """Cita literal y única que localiza una aparición aunque el texto se mueva."""
+    """A literal, unique quote that locates an occurrence even if the text moves."""
     tex, m = doc.fs[i].tex, 30
     while True:
         a, b = max(0, pos - m), min(len(tex), fin + m)
         if tex.count(tex[a:b]) == 1:
-            return {"fichero": doc.fs[i].nombre, "cita": tex[a:b], "desde": pos - a}
+            return {"file": doc.fs[i].nombre, "quote": tex[a:b], "offset": pos - a}
         m *= 2
 
 
 def apariciones(doc: Documento, terminos: dict[str, list[str]]) -> dict[str, list[tuple[int, int, int]]]:
-    """concepto -> [(fichero, inicio, fin)], en orden de lectura.
+    """concept -> [(file, start, end)], in reading order.
 
-    Una palabra dentro de un término más largo también cuenta. En las fórmulas no: si $n_A$ está en la lista,
-    una n con subíndice A es $n_A$ y no $n$.
+    A word inside a longer term counts too. Not in formulas: if $n_A$ is in the list, an n with subscript A is $n_A$
+    and not $n$.
     """
     arbol: dict = {}
     de_clave: dict = {}
@@ -65,9 +65,9 @@ def apariciones(doc: Documento, terminos: dict[str, list[str]]) -> dict[str, lis
         for t in formas:
             k = doc.clave(t)
             if not k:
-                raise ErrorEntrada(f"«{t}» no tiene ninguna palabra con contenido")
+                raise ErrorEntrada(f"«{t}» has no content word")
             if de_clave.setdefault(k, c) != c:
-                raise ErrorEntrada(f"«{t}» está en dos conceptos: «{de_clave[k]}» y «{c}»")
+                raise ErrorEntrada(f"«{t}» is in two concepts: «{de_clave[k]}» and «{c}»")
             nodo = arbol
             for x in k:
                 nodo = nodo.setdefault(x, {})
@@ -101,16 +101,16 @@ def apariciones(doc: Documento, terminos: dict[str, list[str]]) -> dict[str, lis
 
 
 def propuesta(doc: Documento, ap: list[tuple[int, int, int]]) -> tuple[int, int, int]:
-    """Dónde parece presentarse: destacado, verbo de definición o definición; si no, lo primero."""
+    """Where it seems to be introduced: highlighted, defining verb or definition; otherwise, the first one."""
     def puntos(x):
         i, a, b = x
         f = doc.fs[i]
         if f.en_titulo(a):
             return -1
         o = f.tramo(f.oraciones, a)
-        if f.zona(a) in ("tabla", "figura", "dibujo"):
+        if f.zona(a) in ("table", "figure", "drawing"):
             return 0
-        if f.zona(a) == "fórmula":
+        if f.zona(a) == "formula":
             return 1  # un símbolo se explica casi siempre donde sale por primera vez
         return 1 + (4 * any(u <= a and b <= v for u, v in f.destacado) + 2 * bool(VERBO_DEF.search(f.texto, *o))
                 + any(u <= a < v for u, v in f.definiciones))
@@ -118,27 +118,27 @@ def propuesta(doc: Documento, ap: list[tuple[int, int, int]]) -> tuple[int, int,
 
 
 def terminos(d: dict) -> dict[str, list[str]]:
-    return {c: [c, *x.get("sinonimos", [])] for c, x in sorted(d["conceptos"].items())}
+    return {c: [c, *x.get("synonyms", [])] for c, x in sorted(d["concepts"].items())}
 
 
 def presentado(doc: Documento, c: str, x: dict, ap: list) -> tuple[tuple[int, int, int], bool]:
-    """(aparición donde se presenta, si la ha confirmado una persona)."""
-    a = x.get("presentado")
+    """(occurrence where it is introduced, whether a person confirmed it)."""
+    a = x.get("introduced")
     if a is None:
         return propuesta(doc, ap), False
     for i, f in enumerate(doc.fs):
-        if f.nombre == a["fichero"]:
-            if f.tex.count(a["cita"]) != 1:
-                raise ErrorEntrada(f"«{c}»: ha cambiado el texto donde se presentaba ({f.nombre}); vuelve a señalarlo")
-            pos = f.tex.index(a["cita"]) + a["desde"]
+        if f.nombre == a["file"]:
+            if f.tex.count(a["quote"]) != 1:
+                raise ErrorEntrada(f"«{c}»: the text where it was introduced has changed ({f.nombre}); point it out again")
+            pos = f.tex.index(a["quote"]) + a["offset"]
             for y in ap:
                 if y[:2] == (i, pos):
                     return y, True
-    raise ErrorEntrada(f"«{c}»: ya no aparece donde se presentaba ({a['fichero']})")
+    raise ErrorEntrada(f"«{c}»: it no longer appears where it was introduced ({a['file']})")
 
 
 def fichas(doc: Documento) -> list[dict]:
-    """Lo que hay que clasificar: una ficha por palabra, con sus frases y los términos posibles."""
+    """What has to be classified: one card per word, with its sentences and the possible terms."""
     usos, ejemplos, sub, forma = Counter(), defaultdict(list), defaultdict(Counter), defaultdict(Counter)
     textos: dict = defaultdict(Counter)
     for i, f in enumerate(doc.fs):
@@ -149,8 +149,8 @@ def fichas(doc: Documento) -> list[dict]:
                 usos[l] += 1
                 forma[l][s[j].texto if s[j].texto[1:] != s[j].texto[1:].lower() else s[j].texto.lower()] += 1
                 o = f.tramo(f.oraciones, s[j].pos)
-                ejemplos[l].append({"donde": doc.donde(i, s[j].pos), "texto": " ".join(f.tex[o[0]:o[1]].split()),
-                                    "palabra": s[j].texto})
+                ejemplos[l].append({"where": doc.donde(i, s[j].pos), "text": " ".join(f.tex[o[0]:o[1]].split()),
+                                    "word": s[j].texto})
             for x in range(len(n)):
                 for y in range(x + 1, min(len(n), x + 5)):
                     ts = s[n[x]:n[y] + 1]
@@ -166,15 +166,15 @@ def fichas(doc: Documento) -> list[dict]:
                 usos[k] += 1
                 forma[k][k] += 1
                 o = f.tramo(f.oraciones, p.ini)
-                ejemplos[k].append({"donde": doc.donde(i, p.ini), "texto": " ".join(f.tex[o[0]:o[1]].split()),
-                                    "palabra": f.tex[p.ini:p.fin]})
+                ejemplos[k].append({"where": doc.donde(i, p.ini), "text": " ".join(f.tex[o[0]:o[1]].split()),
+                                    "word": f.tex[p.ini:p.fin]})
                 fin = con_indices(f.limpio, p, max(ps[-1].fin, p.fin) + 1)
                 if fin > p.fin:
                     t = "$" + " ".join(f.tex[p.ini:fin].split()) + "$"
                     textos[doc.clave(t)][t] += 1
                     sub[k][doc.clave(t)] += 1
     mejor = lambda c: min(c, key=lambda z: (-c[z], z))
-    return [{"palabra": l, "forma": mejor(forma[l]), "usos": usos[l], "ejemplos": ejemplos[l][:12],
-             "terminos": [{"texto": mejor(textos[k]), "usos": v} for k, v in
+    return [{"word": l, "form": mejor(forma[l]), "uses": usos[l], "examples": ejemplos[l][:12],
+             "terms": [{"text": mejor(textos[k]), "uses": v} for k, v in
                           sorted(sub[l].items(), key=lambda z: (-z[1], len(z[0]), z[0]))[:9]]}
             for l in sorted(usos, key=lambda l: (l[0] == "$", -usos[l], l))]

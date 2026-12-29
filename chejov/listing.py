@@ -1,18 +1,18 @@
-"""Escribe la lista para clasificar: una fila por palabra, con los sintagmas en los que sale."""
+"""Writes the list to classify: one row per word, with the phrases it appears in."""
 import argparse
 from collections import Counter, defaultdict
 from pathlib import Path
 
-from .diccionario import cargar
-from .reconocer import Reconocedor, tapar
+from .dictionary import cargar
+from .recognize import Reconocedor, tapar
 
 
 def main() -> None:
     a = argparse.ArgumentParser()
     a.add_argument("tex", nargs="+", type=Path)
-    a.add_argument("--salida", type=Path, required=True)
+    a.add_argument("--output", type=Path, required=True)
     x = a.parse_args()
-    x.salida.mkdir(parents=True, exist_ok=True)
+    x.output.mkdir(parents=True, exist_ok=True)
     r, clases, tapado = Reconocedor(cargar()), Counter(), Counter()
     docs = []
     for f in x.tex:
@@ -33,17 +33,17 @@ def main() -> None:
                     filas[l].add(frase)
                     usos[l] += 1
                     primera.setdefault(l, f"{f.parent.name}/{f.name}:{t.count(chr(10), 0, k.pos) + 1}")
-    with open(x.salida / "palabras.tsv", "w", encoding="utf-8", newline="\n") as g:
-        g.write("decision\tpalabra\tusos\tprimera\tsintagmas\n")
+    with open(x.output / "words.tsv", "w", encoding="utf-8", newline="\n") as g:
+        g.write("decision\tword\tuses\tfirst\tphrases\n")
         for l in sorted(filas, key=lambda l: (-usos[l], l)):
             g.write(f"\t{l}\t{usos[l]}\t{primera[l]}\t{' | '.join(sorted(filas[l]))}\n")
-    with open(x.salida / "descartado.tsv", "w", encoding="utf-8", newline="\n") as g:
-        g.write("motivo\tque\tveces\n")
-        aparte.update({("tapado", k): n for k, n in tapado.items()})
+    with open(x.output / "discarded.tsv", "w", encoding="utf-8", newline="\n") as g:
+        g.write("reason\twhat\ttimes\n")
+        aparte.update({("hidden", k): n for k, n in tapado.items()})
         for (m, k), n in sorted(aparte.items(), key=lambda z: (z[0][0], -z[1], z[0][1])):
             g.write(f"{m}\t{k}\t{n}\n")
-    print(f"palabras leídas {sum(clases.values())}: {dict(sorted(clases.items()))}")
-    print(f"palabras que clasificar {len(filas)}; sintagmas máximos {len(maximos)}; formas descartadas {len(aparte)}")
+    print(f"words read {sum(clases.values())}: {dict(sorted(clases.items()))}")
+    print(f"words to classify {len(filas)}; maximal phrases {len(maximos)}; discarded forms {len(aparte)}")
 
 
 if __name__ == "__main__":

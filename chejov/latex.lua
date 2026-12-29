@@ -1,6 +1,6 @@
 -- Deja solo lo que se lee: quita el código, y convierte citas, enlaces, imágenes y tablas en LaTeX sencillo.
 local function tex(bloques) return (pandoc.write(pandoc.Pandoc(bloques), "latex"):gsub("%s*\n%s*", " ")) end
-local function quitado(que) io.stderr:write("QUITADO " .. que .. "\n") end
+local function quitado(que) io.stderr:write("REMOVED " .. que .. "\n") end
 local function llano(s) return (s:gsub("[^%w%-_:.]", "-")) end
 
 local tabla = 0
@@ -26,9 +26,9 @@ end
 
 return {
   {
-    CodeBlock = function() quitado("bloque de código"); return {} end,
+    CodeBlock = function() quitado("code block"); return {} end,
     Code = function(c) return pandoc.Str(c.text) end,
-    RawBlock = function(b) if b.format ~= "latex" and b.format ~= "tex" then quitado("trozo en " .. b.format); return {} end end,
+    RawBlock = function(b) if b.format ~= "latex" and b.format ~= "tex" then quitado("part in " .. b.format); return {} end end,
     RawInline = function(b) if b.format ~= "latex" and b.format ~= "tex" then return {} end end,
     Cite = function(c)
       local k = {}

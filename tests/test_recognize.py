@@ -2,8 +2,8 @@ import random
 import re
 import unittest
 
-from chejov.diccionario import cargar
-from chejov.reconocer import PALABRA, Reconocedor, tapar
+from chejov.dictionary import cargar
+from chejov.recognize import PALABRA, Reconocedor, tapar
 
 R = Reconocedor(cargar())
 

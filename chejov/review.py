@@ -1,9 +1,9 @@
-"""Revisa un texto cualquiera con una sola orden: LaTeX, Word, Markdown, HTML, PDF o texto.
+"""Reviews any text with a single command: LaTeX, Word, Markdown, HTML, PDF or plain text.
 
-    py -3 -m chejov.revisar tesis.docx
+    py -3 -m chejov.review thesis.docx
 
-Deja una carpeta al lado con el texto leído, doc.toml, el certificado y el informe. Con R dentro del LaTeX hace falta
-un doc.toml propio (véase README).
+It leaves a folder next to it with the text it read, doc.toml, the certificate and the report. LaTeX with R inside needs
+its own doc.toml (see the README).
 """
 import argparse
 import json
@@ -15,14 +15,14 @@ import unicodedata
 from collections import Counter
 from pathlib import Path
 
-from .automatico import completar
-from .comprobar import analizar, resumen
-from .conceptos import cargar_decisiones
-from .documento import Documento, ErrorEntrada
-from .idioma import IDIOMAS
-from .informe import informe
+from .detect import completar
+from .check import analizar, resumen
+from .concepts import cargar_decisiones
+from .document import Documento, ErrorEntrada
+from .language import IDIOMAS
+from .report import informe
 from .opinion import opinar
-from .verificar import repasar
+from .verify import repasar
 
 PANDOC = {".docx": "docx", ".odt": "odt", ".md": "markdown", ".markdown": "markdown", ".html": "html", ".htm": "html",
           ".rst": "rst", ".epub": "epub", ".org": "org"}
@@ -35,15 +35,15 @@ def escapar(t: str) -> str:
 
 
 def sin_bibliografia(t: str) -> tuple[str, list[str]]:
-    """Corta la lista de referencias del final: son datos de otros textos, no frases de este."""
+    """Cuts the list of references at the end: it is data about other texts, not sentences of this one."""
     m = [m for m in BIBLIOGRAFIA.finditer(t) if m.start() > len(t) / 2]
     if not m:
         return t, []
-    return t[:m[-1].start()], [f"No se lee desde «{m[-1][0].strip()}» hasta el final."]
+    return t[:m[-1].start()], [f"Not read from «{m[-1][0].strip()}» to the end."]
 
 
 def descifrar(b: bytes) -> str:
-    """Lo que da pdftotext. Algunas versiones parten en dos las letras de las fórmulas («𝑝»), y eso no es UTF-8 válido."""
+    """What pdftotext gives. Some versions split the letters of formulas («𝑝») in two, and that is not valid UTF-8."""
     t = b.decode("utf-8", "surrogatepass").encode("utf-16-le", "surrogatepass").decode("utf-16-le", "replace")
     return re.sub("[ﬀ-ﬆ\U0001d400-\U0001d7ff]", lambda m: unicodedata.normalize("NFKC", m[0]), t)  # «ﬁ» es una sola letra en el PDF; «𝑝», una p
 
@@ -53,13 +53,13 @@ def de_txt(p: Path) -> tuple[str, list[str]]:
     try:
         return b.decode("utf-8-sig"), []
     except UnicodeDecodeError:
-        return b.decode("cp1252", "replace"), ["No está en UTF-8: se ha leído como texto antiguo de Windows. Mira que las tildes salgan bien."]
+        return b.decode("cp1252", "replace"), ["Not in UTF-8: read as old Windows text. Check that accented letters look right."]
 
 
 def de_pdf(p: Path) -> str:
-    """El texto por párrafos. Un PDF no dice qué es título, tabla o fórmula: se lee todo como prosa."""
+    """The text by paragraphs. A PDF does not say what is a heading, a table or a formula: everything is read as prose."""
     if not shutil.which("pdftotext"):
-        raise ErrorEntrada("hace falta pdftotext para leer un PDF")
+        raise ErrorEntrada("pdftotext is needed to read a PDF")
     t = subprocess.run(["pdftotext", "-enc", "UTF-8", str(p), "-"], capture_output=True, check=True).stdout
     t = descifrar(t)
     paginas = [[l.strip() for l in x.splitlines()] for x in t.split("\f")]
@@ -77,29 +77,29 @@ def de_pdf(p: Path) -> str:
 
 
 def convertir(p: Path) -> tuple[str, list[str]]:
-    """(LaTeX sencillo, lo que no se ha podido leer)."""
+    """(simple LaTeX, what could not be read)."""
     if p.suffix.lower() == ".pdf":
         t, av = sin_bibliografia(de_pdf(p))
-        return t, av + ["Un PDF no distingue títulos, tablas ni fórmulas: se ha leído todo como texto seguido."]
+        return t, av + ["A PDF does not tell headings, tables or formulas apart: everything was read as running text."]
     if p.suffix.lower() in (".txt", ""):
         t, aviso = de_txt(p)
         t, av = sin_bibliografia(t.replace("\r\n", "\n"))
         return escapar(t), aviso + av
     if p.suffix.lower() not in PANDOC:
-        raise ErrorEntrada(f"no sé leer ficheros {p.suffix}")
+        raise ErrorEntrada(f"cannot read files of type {p.suffix}")
     if not shutil.which("pandoc"):
-        raise ErrorEntrada("hace falta pandoc para leer este fichero")
+        raise ErrorEntrada("pandoc is needed to read this file")
     r = subprocess.run(["pandoc", "-f", PANDOC[p.suffix.lower()], "-t", "latex", "--wrap=preserve", "--top-level-division=section",
                         "--lua-filter", str(Path(__file__).with_name("latex.lua")), str(p)], capture_output=True)
     if r.returncode:
-        raise ErrorEntrada("pandoc no puede leerlo: " + r.stderr.decode("utf-8", "replace")[-500:])
-    quita = Counter(l[8:].strip() for l in r.stderr.decode("utf-8", "replace").splitlines() if l.startswith("QUITADO "))
+        raise ErrorEntrada("pandoc cannot read it: " + r.stderr.decode("utf-8", "replace")[-500:])
+    quita = Counter(l[8:].strip() for l in r.stderr.decode("utf-8", "replace").splitlines() if l.startswith("REMOVED "))
     t = re.sub(r"\\item\[\$\\(?:boxtimes|square)\$\]", r"\\item", r.stdout.decode("utf-8").replace("\r\n", "\n"))  # casillas de una lista de tareas
-    return t, [f"{k} ({n}): no se lee" for k, n in quita.items()]
+    return t, [f"{k} ({n}): not read" for k, n in quita.items()]
 
 
 def incluidos(p: Path, vistos: list[Path]) -> list[Path]:
-    """Un .tex y todo lo que mete con \\input o \\include, en orden."""
+    """A .tex and everything it brings in with \\input or \\include, in order."""
     p = p.resolve()
     if p in vistos:
         return vistos
@@ -108,13 +108,13 @@ def incluidos(p: Path, vistos: list[Path]) -> list[Path]:
     for m in INCLUYE.finditer(re.sub(r"(?m)(?<!\\)%.*$", "", p.read_text(encoding="utf-8"))):
         q = raiz / (m[1] if m[1].endswith(".tex") else m[1] + ".tex")
         if not q.is_file():
-            raise ErrorEntrada(f"{p.name} incluye {m[1]}, que no está")
+            raise ErrorEntrada(f"{p.name} includes {m[1]}, which is not there")
         incluidos(q, vistos)
     return vistos
 
 
 def preparar(ficheros: list[Path], salida: Path, idioma: str | None) -> tuple[Path, list[str]]:
-    """Escribe en salida el texto leído y su doc.toml."""
+    """Writes the text it read and its doc.toml to the output folder."""
     salida.mkdir(parents=True, exist_ok=True)
     nombres, avisos = [], []
     for p in ficheros:
@@ -125,47 +125,47 @@ def preparar(ficheros: list[Path], salida: Path, idioma: str | None) -> tuple[Pa
                 t, av = convertir(q)
             n = f"{q.parent.name}/{q.stem}.tex" if q.suffix.lower() == ".tex" else f"{q.stem}.tex"
             if n in nombres:
-                raise ErrorEntrada(f"dos ficheros se llaman {n}")
+                raise ErrorEntrada(f"two files are called {n}")
             (salida / n).parent.mkdir(exist_ok=True)
             (salida / n).write_text(t, encoding="utf-8", newline="\n")
             nombres.append(n)
             avisos += [f"{q.name}: {a}" for a in av]
     toml = salida / "doc.toml"
     # json.dumps escribe cadenas válidas también en TOML.
-    toml.write_text(f"ficheros = {json.dumps(nombres, ensure_ascii=False)}\n" + (f'idioma = "{idioma}"\n' if idioma else ""),
+    toml.write_text(f"files = {json.dumps(nombres, ensure_ascii=False)}\n" + (f'language = "{idioma}"\n' if idioma else ""),
                     encoding="utf-8", newline="\n")
     return toml, avisos
 
 
 def main() -> int:
     a = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    a.add_argument("ficheros", nargs="+", type=Path, help="en orden de lectura")
-    a.add_argument("--idioma", choices=sorted(IDIOMAS), help="si no, se reconoce solo")
-    a.add_argument("--salida", type=Path, help="por defecto, <fichero>-chejov al lado")
-    a.add_argument("--todo", action="store_true", help="enseña también todos los avisos")
-    a.add_argument("--opinion", action="store_true", help="un modelo local marca las frases en las que no está de acuerdo con las reglas")
+    a.add_argument("files", nargs="+", type=Path, help="in reading order")
+    a.add_argument("--language", choices=sorted(IDIOMAS), help="detected if missing")
+    a.add_argument("--output", type=Path, help="<file>-chejov next to it by default")
+    a.add_argument("--all", action="store_true", help="also show every warning")
+    a.add_argument("--opinion", action="store_true", help="a local model marks the sentences where it disagrees with the rules")
     x = a.parse_args()
-    salida = x.salida or x.ficheros[0].with_name(x.ficheros[0].stem + "-chejov")
+    salida = x.output or x.files[0].with_name(x.files[0].stem + "-chejov")
     try:
-        toml, avisos = preparar(x.ficheros, salida, x.idioma)
+        toml, avisos = preparar(x.files, salida, x.language)
         doc = Documento.abrir(toml)
-        d, pistas, resto = completar(doc, cargar_decisiones(salida / "decisiones.json"))
+        d, pistas, resto = completar(doc, cargar_decisiones(salida / "decisions.json"))
         r = analizar(doc, d, pistas)
-        r["resto"] = [[t, round(v, 3)] for t, v in resto]
+        r["rest"] = [[t, round(v, 3)] for t, v in resto]
         if x.opinion:
             opinar(r)
         mal, _ = repasar(r, {f.nombre: f.tex for f in doc.fs})
-        (salida / "certificado.json").write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
-        (salida / "informe.html").write_text(informe(doc, d, r, " ".join(avisos)), encoding="utf-8", newline="\n")
+        (salida / "certificate.json").write_text(json.dumps(r, ensure_ascii=False, indent=1) + "\n", encoding="utf-8", newline="\n")
+        (salida / "report.html").write_text(informe(doc, d, r, " ".join(avisos)), encoding="utf-8", newline="\n")
     except (ErrorEntrada, OSError, ValueError, subprocess.CalledProcessError) as e:
         print(f"ERROR: {e}", file=sys.stderr)
         return 2
     for m in avisos:
-        print("ojo:", m)
-    n = resumen(doc, r, x.todo)
-    print(f"lengua: {doc.l.codigo}; informe: {salida / 'informe.html'}")
+        print("note:", m)
+    n = resumen(doc, r, x.all)
+    print(f"language: {doc.l.codigo}; report: {salida / 'report.html'}")
     for m in mal:
-        print("EL VERIFICADOR NO ESTÁ DE ACUERDO:", m, file=sys.stderr)
+        print("THE VERIFIER DISAGREES:", m, file=sys.stderr)
     return 2 if mal else 1 if n else 0
 
 

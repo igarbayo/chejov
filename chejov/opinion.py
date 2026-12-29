@@ -1,10 +1,11 @@
-"""Segunda opinión sobre las afirmaciones, apagada por defecto. Las reglas deciden; esto solo marca «dudosa» donde no está de acuerdo.
+"""Second opinion on the claims, off by default. The rules decide; this only marks as doubtful the sentences where it disagrees.
 
-Usa un modelo de lenguaje que se ejecuta en el ordenador (multilingual-e5-base, MIT): no manda nada a ningún sitio.
-El modelo pasa la frase a números y una regresión logística (`datos/opinion.json`) junta esos números con lo que dicen las
-reglas. Nunca cambia la clase, el estado ni los demás fallos. Cada frase se mira sola, así que tocar una no cambia otra.
+It uses a language model that runs on this computer (multilingual-e5-base, MIT): nothing is sent anywhere. The model turns
+the sentence into numbers, and a logistic regression (`data/opinion.json`) combines them with what the rules say. It never
+changes the kind, the state or the other findings. Each sentence is looked at on its own, so editing one does not affect
+another.
 
-py -3 -m chejov.opinion           descarga el modelo (1,1 GB), con commit y SHA-256 fijos
+py -3 -m chejov.opinion           downloads the model (1.1 GB), with fixed commit and SHA-256
 """
 import hashlib
 import json
@@ -13,9 +14,9 @@ import re
 import sys
 from pathlib import Path
 
-from .diccionario import DATOS
-from .documento import ErrorEntrada
-from .mensajes import DUDA
+from .dictionary import DATOS
+from .document import ErrorEntrada
+from .messages import DUDA
 
 REPO, COMMIT = "intfloat/multilingual-e5-base", "d128750597153bb5987e10b1c3493a34e5a4502a"
 SUMAS = {"config.json": "9dab198f24c8c0879e481cf7822005d5ecbceedbacb390ffafa594e28d31bac4",
@@ -27,12 +28,12 @@ CAPAS = 9        # de 12: en las del medio se nota más qué hace la frase que d
 SEGURO = .6     # por debajo de esto se calla: acierta poco más que al azar
 PALABRAS = 4     # las frases más cortas no dan para opinar
 PESOS = DATOS / "opinion.json"
-NO_OPINA = ("nota",)
-FALTA = "la segunda opinión necesita «pip install torch transformers» y «py -3 -m chejov.opinion»"
+NO_OPINA = ("note",)
+FALTA = "the second opinion needs «pip install torch transformers» and «py -3 -m chejov.opinion»"
 
 
 def llano(s: str) -> str:
-    """La frase sin LaTeX, como la leería una persona."""
+    """The sentence without LaTeX, as a person would read it."""
     s = re.sub(r"(?m)(?<!\\)%.*$", " ", s)
     s = re.sub(r"\\(?:label|cite|ref|eqref|autoref|[cC]ref)(?:\[[^\]]*\])?\{[^{}]*\}", " ", s)
     s = re.sub(r"\\(?:item|begin|end)\b(?:\{\w+\*?\})?", " ", s).replace("\\%", "%").replace("\\,", " ")
@@ -41,7 +42,7 @@ def llano(s: str) -> str:
 
 
 def buscar(bajar: bool = False) -> Path:
-    """La carpeta del modelo. Para si falta algo o no es exactamente el fichero esperado."""
+    """The folder of the model. Stops if something is missing or is not exactly the expected file."""
     try:
         from huggingface_hub import snapshot_download
         p = Path(snapshot_download(REPO, revision=COMMIT, allow_patterns=list(SUMAS), local_files_only=not bajar))
@@ -52,12 +53,12 @@ def buscar(bajar: bool = False) -> Path:
             raise ErrorEntrada(FALTA)
         with open(p / f, "rb") as h:
             if hashlib.file_digest(h, "sha256").hexdigest() != s:
-                raise ErrorEntrada(f"{f}: no es el modelo esperado")
+                raise ErrorEntrada(f"{f}: not the expected model")
     return p
 
 
 def lector():
-    """frase -> 768 números."""
+    """sentence -> 768 numbers."""
     p = buscar()
     try:
         import torch
@@ -82,31 +83,31 @@ def acotar(z: float) -> float:
 
 
 def probabilidad(pesos: dict, x: list[float], clase: str) -> float:
-    """Cuánto cree que la frase es una afirmación, sabiendo también qué han dicho las reglas."""
-    z = acotar(sum(a * b for a, b in zip(pesos["vector"], x, strict=True)) + pesos["fijo"])
-    return 1 / (1 + math.exp(-(pesos["modelo"] * z + pesos["clases"][clase])))
+    """How likely it finds that the sentence is a claim, also knowing what the rules said."""
+    z = acotar(sum(a * b for a, b in zip(pesos["vector"], x, strict=True)) + pesos["bias"])
+    return 1 / (1 + math.exp(-(pesos["model"] * z + pesos["kinds"][clase])))
 
 
 def contraria(p: float, afirma: bool) -> bool:
-    """Lleva la contraria a las reglas, y con cierta seguridad."""
+    """It disagrees with the rules, and is fairly sure."""
     return (1 - p if afirma else p) > SEGURO
 
 
 def opinar(r: dict, leer=None, pesos: dict | None = None) -> None:
-    """Añade a un resultado de «analizar» un aviso por cada frase en la que el modelo lleva la contraria a las reglas."""
+    """Adds to a result of `analizar` one warning per sentence where the model disagrees with the rules."""
     leer, pesos = leer or lector(), pesos or json.loads(PESOS.read_text(encoding="utf-8"))
-    for k, o in enumerate(r["oraciones"]):
-        t = llano(o["cita"])
-        if o["clase"] in NO_OPINA or len(t.split()) < PALABRAS:
+    for k, o in enumerate(r["sentences"]):
+        t = llano(o["quote"])
+        if o["kind"] in NO_OPINA or len(t.split()) < PALABRAS:
             continue
-        p = probabilidad(pesos, leer(t), o["clase"])
-        if contraria(p, o["clase"] == "afirmación"):
-            r["fallos"].append({"regla": DUDA, "nivel": "avisa", "concepto": t[:90], "lugares": [], "oracion": k, "seguro": round(max(p, 1 - p), 2),
-                                "texto": f"las reglas dicen «{o['clase']}»; la segunda opinión, que {'sí' if p > .5 else 'no'} afirma algo"})
+        p = probabilidad(pesos, leer(t), o["kind"])
+        if contraria(p, o["kind"] == "claim"):
+            r["findings"].append({"rule": DUDA, "level": "warn", "concept": t[:90], "places": [], "sentence": k, "confidence": round(max(p, 1 - p), 2),
+                                "text": f"the rules say «{o['kind']}»; the second opinion says it {'claims' if p > .5 else 'does not claim'} something"})
 
 
 if __name__ == "__main__":
     try:
-        print("modelo en", buscar(bajar=True))
+        print("model in", buscar(bajar=True))
     except ErrorEntrada as e:
         sys.exit(f"ERROR: {e}")

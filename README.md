@@ -5,7 +5,7 @@
   <img alt="The word bagging is used in one sentence and only introduced in the next one." src="docs/cover-light.svg">
 </picture>
 
-[![tests](https://github.com/igarbayo/chejov/actions/workflows/probas.yml/badge.svg)](https://github.com/igarbayo/chejov/actions/workflows/probas.yml)
+[![tests](https://github.com/igarbayo/chejov/actions/workflows/tests.yml/badge.svg)](https://github.com/igarbayo/chejov/actions/workflows/tests.yml)
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
 <!-- These badges need the project to be public and registered first:
@@ -30,23 +30,23 @@ Averaging many trees trained on different samples is called *bagging* (Breiman, 
 Bagging needs more memory than a single tree (Hastie, 2009).
 ```
 
-The first sentence uses "bagging" before explaining it, and claims something without saying where it comes from. With `--todo`, chejov catches both. This is part of its output:
+The first sentence uses "bagging" before explaining it, and claims something without saying where it comes from. With `--all`, chejov catches both. This is part of its output:
 
 ```
-error[CH01]: se usa antes de presentarse: bagging
+error[CH01]: used before it is introduced: bagging
+ --> example.tex:1
+  |
+1 | Bagging reduces the variance of the trees.
+  | ^^^^^^^ used here
  --> example.tex:3
   |
-3 | Bagging reduces the variance of the trees.
-  | ^^^^^^^ se usa aquí
- --> example.tex:5
-  |
-5 | …rees trained on different samples is called \emph{bagging} (Breiman, 1996).
-  |                                                    ^^^^^^^ se presenta aquí: destacado
+3 | …rees trained on different samples is called \emph{bagging} (Breiman, 1996).
+  |                                                    ^^^^^^^ introduced here: highlighted
 
-aviso[CH06]: afirmaciones sin nada detrás: Bagging reduces the variance of the trees.
+warning[CH06]: claims with nothing behind them: Bagging reduces the variance of the trees.
 ```
 
-The messages, the report and the command options are in Spanish for now, whatever the language of your text. The table of [codes](#codes) says what each one means.
+The table of [codes](#codes) says what each one means.
 
 ## Quick start
 
@@ -55,11 +55,11 @@ You need Python 3.12, and nothing else for LaTeX or `.txt` files. Word, Markdown
 ```
 git clone https://github.com/igarbayo/chejov
 cd chejov
-py -3 -m chejov.diccionario          # once: downloads the dictionaries, with fixed version and SHA-256
-py -3 -m chejov.revisar thesis.docx
+py -3 -m chejov.dictionary          # once: downloads the dictionaries, with fixed version and SHA-256
+py -3 -m chejov.review thesis.docx
 ```
 
-On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejov/informe.html`: what fails, the path of each concept through the text, and the path from each claim to its evidence.
+On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejov/report.html`: what fails, the path of each concept through the text, and the path from each claim to its evidence.
 
 ## How it works
 
@@ -70,10 +70,10 @@ On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejo
 
 1. **Read.** It looks at everything the reader sees, including tables, formulas, captions and the text inside drawings.
 2. **Find.** Something is a concept because the text introduces it ("is called X"), or because it shows up far more often than in everyday language. A claim is a sentence that says how something is.
-3. **Check.** It applies the rules below. The core of that check is proved exact in Lean, and `chejov.nucleo` compares both results on your text.
+3. **Check.** It applies the rules below. The core of that check is proved exact in Lean, and `chejov.core` compares both results on your text.
 4. **Verify.** A second program, which shares no code with the first, goes over the certificate against the text.
 
-The [specification](SPEC.md) (in Spanish) has the exact definitions, and what is guaranteed and what is not.
+The [specification](SPEC.md) has the exact definitions, and what is guaranteed and what is not.
 
 ### Codes
 
@@ -87,7 +87,7 @@ The [specification](SPEC.md) (in Spanish) has the exact definitions, and what is
 | CH06 | Claim with nothing behind it | no |
 | CH07 | Claim with weak support | no |
 | CH08 | In your list of concepts, but not in the text | no |
-| CH09 | Word not classified (only with `--estricto`) | yes |
+| CH09 | Word not classified (only with `--strict`) | yes |
 | CH10 | Exception that is no longer needed | yes |
 | CH11 | The second opinion disagrees (only with `--opinion`) | no |
 
@@ -106,61 +106,61 @@ The exit code is 0 if all is well, 1 if something blocks and 2 if something cann
 ```
 pip install torch transformers
 py -3 -m chejov.opinion              # once: downloads the model (1.1 GB)
-py -3 -m chejov.revisar thesis.docx --opinion
+py -3 -m chejov.review thesis.docx --opinion
 ```
 
 **A LaTeX project with its own rules, or with R inside.** Describe it in a `doc.toml` and go step by step:
 
 ```
-py -3 -m chejov.tecer doc.toml       # only with R: writes the text with its numbers, tables and figures to tecido/
-py -3 -m chejov.clasificar doc.toml  # optional: local page to correct what was found
-py -3 -m chejov.comprobar doc.toml --informe report.html --certificado cert.json
-py -3 -m chejov.verificar doc.toml cert.json
-py -3 -m chejov.nucleo doc.toml --lean path/to/lean   # optional: compares with Lean 4.37.1
+py -3 -m chejov.weave doc.toml       # only with R: writes the text with its numbers, tables and figures to woven/
+py -3 -m chejov.classify doc.toml    # optional: local page to correct what was found
+py -3 -m chejov.check doc.toml --report report.html --certificate cert.json
+py -3 -m chejov.verify doc.toml cert.json
+py -3 -m chejov.core doc.toml --lean path/to/lean     # optional: compares with Lean 4.37.1
 ```
 
-With `--estricto`, `comprobar` finds nothing by itself and needs everything classified by hand.
+With `--strict`, `check` finds nothing by itself and needs everything classified by hand.
 
 **See what it finds, without checking anything:**
 
 ```
-py -3 -m chejov.lista ch1.tex ch2.tex --salida local/doc   # words and phrases, with what was left out
-py -3 -m chejov.simbolos ch1.tex ch2.tex                   # symbols in the formulas
+py -3 -m chejov.listing ch1.tex ch2.tex --output local/doc   # words and phrases, with what was left out
+py -3 -m chejov.symbols ch1.tex ch2.tex                      # symbols in the formulas
 ```
 
 ## Configuration
 
-`doc.toml` has paths relative to itself, and the files in reading order. Only `ficheros` is required.
+`doc.toml` has paths relative to itself, and the files in reading order. Only `files` is required.
 
 ```toml
-ficheros = ["ch1/chapter.tex", "ch2/chapter.tex"]
-idioma = "en"                         # en, es or gl; detected if missing
-raices = ["ch2/chapter.tex"]          # where everything has to lead (a file or the \label of a section)
-conclusiones = ["sec:conclusions"]    # nothing new is introduced here
+files = ["ch1/chapter.tex", "ch2/chapter.tex"]
+language = "en"                       # en, es or gl; detected if missing
+roots = ["ch2/chapter.tex"]           # where everything has to lead (a file or the \label of a section)
+conclusions = ["sec:conclusions"]     # nothing new is introduced here
 
-[tecido]                              # chapters with knitr; needs Rscript and pdftotext
-depende = ["../Scripts/analysis.R"]   # if these change, it asks you to run tecer again
+[woven]                               # chapters with knitr; needs Rscript and pdftotext
+depends = ["../Scripts/analysis.R"]   # if these change, it asks you to run weave again
 
-[[fuera]]                             # a part that is not read; the report says so
-fichero = "ch1/chapter.tex"
-desde = "literal text that appears only once"
-hasta = "another literal text that appears only once"
-motivo = "cover page"
+[[skip]]                              # a part that is not read; the report says so
+file = "ch1/chapter.tex"
+from = "literal text that appears only once"
+to = "another literal text that appears only once"
+reason = "cover page"
 
-[[regla]]                             # what is introduced in one place is used in another
+[[rule]]                              # what is introduced in one place is used in another
 id = "1-2"
-presentado_en = ["ch1/chapter.tex"]
-usado_en = ["ch2/chapter.tex"]
-nivel = "avisa"                       # warns; "bloquea" blocks
+introduced_in = ["ch1/chapter.tex"]
+used_in = ["ch2/chapter.tex"]
+level = "warn"                        # or "block"
 
-[[fundada]]                           # a claim that needs no support; stops if it already has some
-cita = "literal text found only in that claim"
-motivo = "common knowledge"
+[[supported]]                         # a claim that needs no support; stops if it already has some
+quote = "literal text found only in that claim"
+reason = "common knowledge"
 
-[[excepcion]]                         # blocks once it is no longer needed
-regla = "retomar"
-concepto = "bagging"
-motivo = "only mentioned as background"
+[[exception]]                         # blocks once it is no longer needed
+rule = "not-reused"
+concept = "bagging"
+reason = "only mentioned as background"
 ```
 
 ## Where it has been tested
@@ -175,12 +175,12 @@ motivo = "only mentioned as background"
 
 | Message | What to do |
 |---|---|
-| `falta el diccionario` | The dictionary is missing: run `py -3 -m chejov.diccionario` |
-| `hace falta pandoc`, `hace falta pdftotext` | Install that program and open a new terminal |
-| `no sé en qué lengua está` | It cannot tell the language: add `--idioma en`, `es` or `gl` |
-| `$ sin pareja en la línea…` | A formula is not closed on that line |
-| `la segunda opinión necesita…` | Run the two commands in the message |
-| `EL VERIFICADOR NO ESTÁ DE ACUERDO` | This is a bug in chejov: please open an issue |
+| `the dictionary is missing` | Run `py -3 -m chejov.dictionary` |
+| `pandoc is needed`, `pdftotext is needed` | Install that program and open a new terminal |
+| `cannot tell the language` | Add `--language en`, `es` or `gl` |
+| `unmatched $ on line…` | A formula is not closed on that line |
+| `the second opinion needs…` | Run the two commands in the message |
+| `THE VERIFIER DISAGREES` | This is a bug in chejov: please open an issue |
 
 Questions and bugs go to the [issues](https://github.com/igarbayo/chejov/issues), with the full message and, if you can, a bit of text that reproduces it. To run the tests: `py -3 -m unittest discover -s tests -t .`
 
@@ -188,4 +188,4 @@ Questions and bugs go to the [issues](https://github.com/igarbayo/chejov/issues)
 
 [AGPL-3.0](LICENSE) or later, © 2026 Ignacio Garbayo Fernández, with no warranty. You can use it, change it and share it. If you distribute a modified version, or offer one over the internet, you have to publish its code. Your texts and the reports you get are yours.
 
-The tables in `datos/referencia/` come from Wikipedia and are under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The [FreeLing](https://github.com/TALP-UPC/FreeLing) dictionaries and the model are downloaded separately, each with its own license. See [docs/COMPONENTS_LICENSE.md](docs/COMPONENTS_LICENSE.md) for the details.
+The tables in `data/reference/` come from Wikipedia and are under [CC BY-SA 4.0](LICENSES/CC-BY-SA-4.0.txt). The [FreeLing](https://github.com/TALP-UPC/FreeLing) dictionaries and the model are downloaded separately, each with its own license. See [docs/COMPONENTS_LICENSE.md](docs/COMPONENTS_LICENSE.md) for the details.

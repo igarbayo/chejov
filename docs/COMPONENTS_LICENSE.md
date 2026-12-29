@@ -22,7 +22,7 @@ There is a single author, who can always move to a more permissive license later
 
 | What | License | In this repository |
 |---|---|---|
-| Word counts from Wikipedia (`datos/referencia/`) | CC BY-SA 4.0 | yes |
+| Word counts from Wikipedia (`data/reference/`) | CC BY-SA 4.0 | yes |
 | Inter typeface, inside the diagrams (`docs/*.svg`) | OFL-1.1 | yes, only the letters used |
 | FreeLing's Galician dictionary | CC BY-SA 3.0 | no, downloaded |
 | FreeLing's Spanish dictionary | LGPL-LR | no, downloaded |
@@ -33,7 +33,7 @@ There is a single author, who can always move to a more permissive license later
 | pandoc and pdftotext | GPL | no, run as separate programs |
 | Lean 4 | Apache-2.0 | no, run as a separate program |
 
-The dictionary licenses come from FreeLing's `COPYING` file, at the same commit that `chejov/diccionario.py` downloads.
+The dictionary licenses come from FreeLing's `COPYING` file, at the same commit that `chejov/dictionary.py` downloads.
 
 The Wikipedia counts are our own data, made from its articles, and are shared under the same license as the articles. They sit next to the program but do not become AGPL.
 

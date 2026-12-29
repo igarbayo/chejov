@@ -1,7 +1,7 @@
-"""En cuántos artículos de la Wikipedia sale cada palabra: la referencia de lengua general.
+"""How many Wikipedia articles each word appears in: the reference for general language.
 
-La tabla se versiona porque los volcados de Wikimedia cambian. Para rehacerla, con el principio de un volcado:
-    py -3 -m chejov.referencia gl glwiki-latest-pages-articles.xml.bz2
+The table is versioned because the Wikimedia dumps change. To rebuild it, with the beginning of a dump:
+    py -3 -m chejov.reference gl glwiki-latest-pages-articles.xml.bz2
 """
 import bz2
 import codecs
@@ -13,13 +13,13 @@ from collections import Counter
 from functools import lru_cache
 from pathlib import Path
 
-DATOS = Path(__file__).resolve().parent.parent / "datos" / "referencia"
+DATOS = Path(__file__).resolve().parent.parent / "data" / "reference"
 MINIMO = 4  # con menos artículos la palabra cuenta como si no estuviera
 
 
 @lru_cache
 def cargar(idioma: str) -> tuple[int, dict]:
-    """(número de artículos, palabra -> artículos en los que sale)."""
+    """(number of articles, word -> articles it appears in)."""
     t = gzip.decompress((DATOS / f"{idioma}.tsv.gz").read_bytes()).decode("utf-8").splitlines()
     return int(t[0]), {p: int(n) for p, n in (x.split("\t") for x in t[1:])}
 
@@ -52,7 +52,7 @@ def main() -> None:
     DATOS.mkdir(parents=True, exist_ok=True)
     t = "\n".join([str(n), *(f"{p}\t{k}" for p, k in sorted(df.items()) if k >= MINIMO)]) + "\n"
     (DATOS / f"{idioma}.tsv.gz").write_bytes(gzip.compress(t.encode("utf-8"), 9, mtime=0))
-    print(idioma, n, "artículos;", t.count("\n") - 1, "palabras")
+    print(idioma, n, "articles;", t.count("\n") - 1, "words")
 
 
 if __name__ == "__main__":

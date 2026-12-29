@@ -1,115 +1,114 @@
-# Spec: chejov
+# Specification
 
-- **Estado:** programado (28-12-2026). Detecta los conceptos sin ayuda; corregirlos a mano es opcional.
-- **Decisiones de Nacho:** repo aparte del TFG, sin IA (salvo la segunda opinión, que hay que pedir) y sin depender del formato; todo concepto se detecta solo y tiene que poder seguirse por el texto.
+What chejov does exactly, what it guarantees and what it does not. No AI unless asked for (`--opinion`), and nothing depends on the formatting: every concept is detected on its own and can be followed through the text.
 
-## 1. Reconocer (hecho)
+## 1. Reading
 
-1. Se lee todo el texto visible: prosa, títulos, pies, tablas, nodos de los dibujos, texto de las figuras y fórmulas. Se tapa con blancos, sin mover ninguna posición, lo que no se ve: comentarios, etiquetas, coordenadas y columnas. La bibliografía y los tramos de `[[fuera]]` tampoco se leen, y el informe lo dice.
-2. Cada palabra cae en una sola clase: nominal, enlace, adverbio en -mente, cerrada o verbo. Una palabra desconocida es siempre nominal. Una forma verbal es nominal si en algún sitio lleva determinante o cifra delante.
-3. Las fórmulas se parten en piezas. Cada letra, con su adorno (`\hat`, `\mathbf`…), es un símbolo por decidir; una orden que no esté en la lista de operadores, también. Las palabras de `\text`, `\operatorname` y `\mathrm` cuentan como palabras.
-4. Los sintagmas son máximos: de nominal a nominal, con enlaces y adverbios en medio.
+1. All the visible text is read: prose, headings, captions, tables, nodes of drawings, text inside figures and formulas. What the reader does not see is hidden with blanks, without moving any position: comments, labels, coordinates and column specifications. The bibliography and the spans in `[[skip]]` are not read either, and the report says so.
+2. Each word falls into exactly one class: nominal, link, adverb, function or verb. An unknown word is always nominal. A verb form is nominal if somewhere it has a determiner or a number before it.
+3. Formulas are split into pieces. Each letter, with its accent (`\hat`, `\mathbf`…), is a symbol to be decided; so is any command that is not in the list of operators. The words of `\text`, `\operatorname` and `\mathrm` count as words.
+4. Phrases are maximal: from nominal to nominal, with links and adverbs in between.
 
-**Por qué se decide por palabras y no por frases.** Todo concepto de varias palabras contiene alguna palabra nominal. Si todas las nominales están clasificadas, un concepto solo se escapa si todas sus palabras se marcaron como corrientes. No depende de la frecuencia ni del formato.
+**Why it decides by words and not by phrases.** Every concept of several words contains some nominal word. If all the nominal words are classified, a concept can only escape if all of its words were marked as ordinary. This does not depend on frequency or formatting.
 
-**Se garantiza** (con pruebas): ninguna posición se mueve; toda palabra leída tiene una clase; toda nominal está en un sintagma; lo no ofrecido sale en `descartado.tsv`.
+**Guaranteed** (with tests): no position moves; every word read has a class; every nominal word is in a phrase; whatever is not offered goes to `discarded.tsv`.
 
-Un `$` sin pareja, una llave sin cerrar una fórmula con una línea en blanco o un `verbatim` paran la lectura. Un fichero incluido que no esté en la lista, también.
+An unmatched `$`, an unclosed brace, a formula with a blank line or a `verbatim` stop the reading. So does an included file that is not in the list.
 
-**No se garantiza:** que el diccionario acierte (un nombre que solo conste como verbo, sin determinante en todo el texto, va a `descartado.tsv`), ni que se lean bien macros que no están en la lista de `reconocer.py`.
+**Not guaranteed:** that the dictionary is right (a noun listed only as a verb, with no determiner anywhere in the text, goes to `discarded.tsv`), or that macros missing from the list in `recognize.py` are read well.
 
-**Lenguas y formatos.** Lo que depende de la lengua está en `idioma.py` (gallego, castellano e inglés) y el resto no la conoce. `revisar` pasa Word, Markdown, HTML, PDF o texto a un LaTeX sencillo; lo que no se puede leer (código, la bibliografía de un PDF) sale en el informe. Solo el gallego está medido contra etiquetas; castellano e inglés tienen pruebas y se han pasado sobre documentos reales, pero no hay una medida de su acierto.
+**Languages and formats.** Whatever depends on the language is in `language.py` (Galician, Spanish and English), and the rest does not know about it. `review` turns Word, Markdown, HTML, PDF or plain text into simple LaTeX; what cannot be read (code, the bibliography of a PDF) is listed in the report.
 
-## 2. Decidir
+## 2. Deciding
 
-**Solo (por defecto).** Un concepto es lo que el texto trata como tal, y cada uno lleva sus pruebas:
+**On its own (default).** A concept is whatever the text treats as one, and each comes with its evidence:
 
-- Grado A, se presenta: lo nombra («chámase X»), lo define («X é un…», «X, isto é,»), lo destaca, le da una sigla, o le pone nombre a un símbolo («tamaño $n$», «con $J$ a suma…», «sexa $x$», $x=\ldots$, $x\in\ldots$). Se le exigen todas las reglas.
-- Grado B, es propio del texto pero nadie lo presenta: sale mucho más que en la lengua general (frecuencia aquí entre proporción de artículos de la Wikipedia que lo llevan) o es una expresión que se repite. Da el aviso `sin-presentar`.
-- El resto se lista en el informe con su puntuación.
+- Grade A, introduced: the text names it ("is called X"), defines it ("X is a…", "X, that is,"), highlights it, gives it an acronym, or gives a name to a symbol ("sample size $n$", "with $J$ the sum…", "let $x$ be", $x=\ldots$, $x\in\ldots$). Every rule applies.
+- Grade B, specific to the text but introduced by nobody: it appears far more than in general language (frequency here over the share of Wikipedia articles that contain it), or it is an expression that repeats. It gives the `not-introduced` warning.
+- The rest is listed in the report with its score.
 
-Medido sobre la memoria, tapando el destacado para que no hiciera trampa: encuentra 39 de los 59 términos que el autor destaca. Con el destacado, los 59, pero eso no mide nada, porque el destacado es una de las pistas. No se garantiza que coja todos.
+Measured on a bachelor's thesis in Galician, with the highlighting hidden so that it could not cheat: it finds 39 of the 59 terms the author highlights. With the highlighting it finds all 59, but that measures nothing, because highlighting is one of the clues. Finding every concept is not guaranteed.
 
-**A mano (opcional).** Lo que diga la persona manda siempre. Con `--estricto` es la única fuente. Se hace en la página de `clasificar` y va a `decisiones.json`:
+**By hand (optional).** What the person says always wins. With `--strict` it is the only source. It is done on the page opened by `classify`, and saved in `decisions.json`:
 
-- Cada palabra es `corriente`, `concepto` o `conocido` (el lector ya lo sabe). Con `--estricto`, una palabra sin decidir bloquea.
-- Cada concepto tiene sus sinónimos y el lugar donde se presenta. El programa propone uno (destacado, verbo de definición, entorno de definición o, si no hay nada, la primera aparición) y la persona lo confirma. Lo no confirmado se cuenta en el resumen.
-- El lugar se guarda como cita literal única. Si el texto de alrededor cambia, el programa se para y pide señalarlo otra vez.
+- Each word is `ordinary`, `concept` or `known` (the reader already knows it). With `--strict`, an undecided word blocks.
+- Each concept has its synonyms and the place where it is introduced. The program proposes one (highlighted, defining verb, definition environment or, failing that, the first occurrence) and the person confirms it. Unconfirmed places are counted in the summary.
+- The place is saved as a unique literal quote. If the text around it changes, the program stops and asks to point it out again.
 
-La página solo escucha en `127.0.0.1`, rechaza otros orígenes y no guarda si el texto o las decisiones han cambiado por otro lado.
+The page only listens on `127.0.0.1`, rejects other origins, and does not save if the text or the decisions changed elsewhere.
 
-## 3. Comprobar
+## 3. Checking
 
-Cada regla tiene un código fijo (`chejov/mensajes.py`).
+Each rule has a fixed code (`chejov/messages.py`).
 
-| Regla | Nivel | Qué mira |
-|---|---|---|
-| `sin-decidir` | bloquea | palabra sin clasificar (solo con `--estricto`) |
-| `sin-presentar` | avisa | parece un concepto y nadie lo presenta |
-| `orden` | bloquea | se usa antes de presentarse, salvo que la oración remita con `\ref` a la sección donde se presenta, o que sea una fórmula explicada en su mismo párrafo. En un símbolo detectado solo, avisa |
-| `sin-fundar` | avisa | afirmación sin ninguna prueba ni pista |
-| `apoyo-flojo` | avisa | afirmación con una pista, pero sin prueba |
-| `retomar` | avisa | no reaparece en otro párrafo |
-| `llegar` | avisa | no se usa en una raíz, ni en el párrafo que presenta algo que sí llega |
-| `nuevo-al-final` | avisa | se presenta en las conclusiones |
-| propias | a elegir | lo presentado en un sitio se usa en otro |
-| `no-aparece` | avisa | concepto de la lista que no está en el texto |
-| `dudosa` | avisa | solo con `--opinion`: el modelo no está de acuerdo con la clase de la frase |
-| `excepcion-sobra` | bloquea | excepción que ya no hace falta |
+| Rule | Code | Level | What it looks at |
+|---|---|---|---|
+| `order` | CH01 | block | used before it is introduced, unless the sentence points with `\ref` to the section where it is introduced, or it is a formula explained in its own paragraph. For a symbol detected on its own, warn |
+| `not-introduced` | CH02 | warn | it looks like a concept and nobody introduces it |
+| `not-reused` | CH03 | warn | it does not appear again in another paragraph |
+| `leads-nowhere` | CH04 | warn | not used in a root, nor in the paragraph that introduces something that does lead to one |
+| `new-at-end` | CH05 | warn | introduced in the conclusions |
+| `unsupported` | CH06 | warn | claim without evidence or hints |
+| `weak-support` | CH07 | warn | claim with a hint, but no evidence |
+| `not-found` | CH08 | warn | concept in the list that is not in the text |
+| `undecided` | CH09 | block | word not classified (only with `--strict`) |
+| `stale-exception` | CH10 | block | exception that is no longer needed |
+| `doubtful` | CH11 | warn | only with `--opinion`: the model disagrees with the kind of the sentence |
+| custom | CH:id | either | what is introduced in one place is used in another |
 
-Los títulos no cuentan como uso; las tablas, las figuras y las fórmulas sí. Si `$n_A$` está en la lista, una $n$ con subíndice $A$ es `$n_A$` y no un uso de `$n$`.
+Headings do not count as a use; tables, figures and formulas do. If `$n_A$` is in the list, an $n$ with subscript $A$ is `$n_A$` and not a use of `$n$`.
 
-**Límites.** Un mismo símbolo con dos significados no se detecta. Que dos conceptos compartan párrafo no prueba que uno dependa del otro: `llegar` es una aproximación. Un sinónimo que nadie apunta no se detecta. Que la presentación explique bien el concepto lo juzga la persona.
+**Limits.** The same symbol with two meanings is not detected. Two concepts sharing a paragraph does not prove that one depends on the other: `leads-nowhere` is an approximation. A synonym nobody writes down is not detected. Whether the introduction explains the concept well is for a person to judge.
 
-### Afirmaciones
+### Claims
 
-Una afirmación es una oración con un verbo en forma personal que dice cómo es algo. Se apartan, y se cuentan en el informe, las preguntas, las definiciones, los supuestos, las notas del autor, lo que el texto dice de sí mismo y los pasos («úsase…»). En la duda, es afirmación.
+A claim is a sentence with a finite verb that says how something is. Questions, definitions, assumptions, author's notes, what the text says about itself and steps ("we use…") are set apart and counted in the report. When in doubt, it is a claim.
 
-- **Prueba:** una cita, una referencia a una tabla, figura, ecuación o teorema, una cifra calculada por el R del documento, una cifra que sale en una tabla o figura, o el pie de la propia figura.
-- **Pista:** una razón en la misma frase («porque…»), una fórmula, una referencia a otra sección o una cita en el mismo párrafo.
-- **Enlace:** «Por iso», «Isto», «É dicir»… al empezar heredan de la oración anterior del párrafo; un elemento de lista, de la frase que la abre.
+- **Evidence:** a citation, a reference to a table, figure, equation or theorem, a number computed by the R code of the document, a number that appears in a table or figure, or being the caption of the figure itself.
+- **Hint:** a reason in the same sentence ("because…"), a formula, a reference to another section or a citation in the same paragraph.
+- **Link:** "Therefore", "This", "That is"… at the beginning inherit from the previous sentence of the paragraph; a list item, from the sentence that opens the list.
 
-Fundada es la que llega a una prueba siguiendo los enlaces. Es el mismo menor punto fijo que `llegar`, así que lo comprueba el mismo teorema de Lean. Las cifras escritas a mano que no salen en ninguna tabla ni figura se señalan.
+A claim is supported if it reaches some evidence by following the links. This is the same least fixed point as in `leads-nowhere`, so the same Lean theorem checks it. Numbers typed by hand that appear in no table or figure are pointed out.
 
-Medido con 70 oraciones de la memoria etiquetadas antes de escribir las reglas: a la primera, encontró 36 de las 37 afirmaciones y marcó 17 de más. Tras corregir lo que enseñó esa muestra, 37 y 7, pero ya no es una medida limpia. No dice si la prueba demuestra lo que se afirma.
+Measured on 70 sentences of that thesis, labelled before writing the rules: at the first try it found 36 of the 37 claims and marked 17 too many. After fixing what that sample showed, 37 and 7, but that is no longer a clean measure. On 600 labelled sentences in the three languages, the rules are right on 489 about whether they claim something. None of this says whether the evidence proves the claim.
 
-### Segunda opinión (opcional, apagada por defecto)
+### Second opinion (optional, off by default)
 
-Con `--opinion`, un modelo local (multilingual-e5-base, MIT, commit y SHA-256 fijos) mira cada frase y dice cuánto cree que afirma algo. Las reglas deciden siempre: si no está de acuerdo con ellas y está seguro a más del 60 %, sale el aviso `dudosa` (CH11), y nada más cambia. El certificado sin esos avisos es idéntico, y una prueba lo comprueba.
+With `--opinion`, a local model (multilingual-e5-base, MIT, fixed commit and SHA-256) looks at each sentence and says how likely it is to claim something. The rules always decide: if the model disagrees with them and is more than 60% sure, the `doubtful` warning (CH11) appears, and nothing else changes. Without those warnings the certificate is identical, and a test checks it.
 
-Cada frase se mira sola y en la CPU: en el mismo ordenador da siempre lo mismo. Entre ordenadores distintos puede bailar el último decimal, así que esto queda fuera de lo que se garantiza. `entrenar.py` calcula los pesos (`datos/opinion.json`) con 600 frases etiquetadas, que no están en el repositorio.
+Each sentence is looked at on its own, on the CPU: the same computer always gives the same result. Between different computers the last decimal may change, so this is outside of what is guaranteed. `train.py` computes the weights (`data/opinion.json`) from 600 labelled sentences, which are not in the repository.
 
-Medido en documentos que no había visto, marca 37 de las 600 frases y en 22 la regla estaba mal. En 320 frases de resúmenes médicos en inglés (PubMed), marca 11 y en 10 la regla estaba mal. Se deja muchos errores sin marcar: las reglas fallan en 111 de las 600 y en 86 de las 320. El 60 % se eligió mirando estas mismas frases, y casi todas las etiquetas de las 600 las puso otro modelo, con revisión.
+Measured on unseen documents, it marks 37 of the 600 sentences, and in 22 the rule was wrong. On 320 sentences from medical abstracts in English (PubMed), it marks 11, and in 10 the rule was wrong. It leaves many errors unmarked: the rules fail on 111 of the 600 and 86 of the 320. The 60% was chosen by looking at these same sentences, and almost all the labels of the 600 were given by another model, with some review.
 
-Se probó también juntar tres modelos y un analizador sintáctico (unos 3 GB): sus avisos aciertan más o menos lo mismo.
+Combining three models and a syntactic parser (about 3 GB) was also tried: its warnings are right about as often.
 
-## 4. Verificar
+## 4. Verifying
 
-`verificar` no comparte código con el resto. Repasa huellas, posiciones, el recorrido de cada afirmación hasta su prueba, apariciones que falten de las formas citadas y los veredictos de `orden` y `retomar`. No repasa `llegar`, las reglas propias ni `sin-decidir`.
+`verify` shares no code with the rest. It goes over the hashes, the positions, the path from each claim to its evidence, missing occurrences of the quoted forms, and the verdicts of `order` and `not-reused`. It does not go over `leads-nowhere`, custom rules or `undecided`.
 
-## 5. Informe
+## 5. Report
 
-`comprobar --informe` escribe un HTML: qué falla y por qué, con cada frase citada y su línea; el estado y el recorrido de todos los conceptos (dónde se presenta, por dónde pasa y cómo llega a la raíz); cada afirmación con su camino hasta la prueba; qué se ha leído, qué no y con qué motivo.
+`check --report` writes an HTML page: what fails and why, with each sentence quoted and its line; the state and the path of every concept (where it is introduced, where it goes through and how it reaches the root); each claim with its path to the evidence; what was read, what was not, and why.
 
-## 6. Definición formal
+## 6. Formal definition
 
-**Datos.** El documento es una sucesión ordenada de posiciones, $D$. La lectura asigna a cada posición una sola clase y saca una sucesión de piezas (palabras reducidas a su lema y símbolos). La detección automática o la persona aportan:
+**Data.** The document is an ordered sequence of positions, $D$. Reading assigns one class to each position and extracts a sequence of pieces (words reduced to their lemma, and symbols). The automatic detection or the person provide:
 
-- $\delta$: piezas → {corriente, concepto, conocido};
-- $C$, los conceptos, cada uno con sus formas (sucesiones de piezas);
-- $\iota(c)$, la posición donde se presenta $c$.
+- $\delta$: pieces → {ordinary, concept, known};
+- $C$, the concepts, each with its forms (sequences of pieces);
+- $\iota(c)$, the position where $c$ is introduced.
 
-De ahí se calcula $O(c)$, las posiciones donde aparece alguna forma de $c$. Con $\mathrm{par}(o)$ se escribe el párrafo de $o$, y $R$ son las raíces.
+From these, $O(c)$ is computed: the positions where some form of $c$ appears. $\mathrm{par}(o)$ is the paragraph of $o$, and $R$ are the roots.
 
-**Propiedades.**
+**Properties.**
 
-1. Totalidad: $\delta$ está definida en toda pieza nominal y todo símbolo de $D$.
-2. Orden: para todo $c$ y todo $o\in O(c)$ fuera de los títulos, $o\ge\iota(c)$, o la oración de $o$ remite a la sección de $\iota(c)$, o $o$ está en una fórmula y $\mathrm{par}(o)=\mathrm{par}(\iota(c))$.
-3. Seguimiento: existe $o\in O(c)$, $o>\iota(c)$, con $\mathrm{par}(o)\ne\mathrm{par}(\iota(c))$.
-4. Alcance: $c\in L$, donde $L$ es el menor conjunto que contiene los conceptos con alguna aparición en $R$ y, con cada $c$, todo $b$ con $O(b)\cap\mathrm{par}(\iota(c))\ne\emptyset$.
+1. Totality: $\delta$ is defined on every nominal piece and every symbol of $D$.
+2. Order: for every $c$ and every $o\in O(c)$ outside the headings, $o\ge\iota(c)$, or the sentence of $o$ points to the section of $\iota(c)$, or $o$ is in a formula and $\mathrm{par}(o)=\mathrm{par}(\iota(c))$.
+3. Follow-up: there is some $o\in O(c)$, $o>\iota(c)$, with $\mathrm{par}(o)\ne\mathrm{par}(\iota(c))$.
+4. Reach: $c\in L$, where $L$ is the least set that contains the concepts with some occurrence in $R$ and, with each $c$, every $b$ with $O(b)\cap\mathrm{par}(\iota(c))\ne\emptyset$.
 
-La 1 y la 2 bloquean; la 3 y la 4 avisan.
+1 and 2 block; 3 and 4 warn.
 
-**Resultado.** Es un análisis estático: la 2 es la asignación definitiva de los compiladores y la 4, la alcanzabilidad de un recolector de basura. Dados $D$, $\delta$, $C$ e $\iota$, el resultado es único y se calcula siempre en tiempo finito. Es correcto respecto a esos datos: si $\delta$ o $\iota$ están mal, el resultado también.
+**Result.** This is a static analysis: 2 is the definite assignment of compilers, and 4 the reachability of a garbage collector. Given $D$, $\delta$, $C$ and $\iota$, the result is unique and is always computed in finite time. It is correct with respect to that data: if $\delta$ or $\iota$ are wrong, so is the result.
 
-**Qué no es.** No es una demostración: que el programa cumpla estas definiciones está probado con ejemplos, mutaciones y un verificador independiente (propiedades 2 y 3), no demostrado. Lo que sí está demostrado en Lean, en `nucleo/`, es la comprobación de las propiedades 2, 3 y 4, y que $O(c)$ es exacto: dadas las piezas y las formas, están todas las apariciones y ninguna de más (en las fórmulas, la forma más larga). Que algo sea un concepto o una afirmación no se puede demostrar: es un criterio, y se mide. Tampoco dice nada del significado de las frases.
+**What it is not.** That the whole program meets these definitions is tested with examples, mutations and an independent verifier (properties 2 and 3), not proved. What is proved in Lean, in `core/`, is the check of properties 2, 3 and 4, and that $O(c)$ is exact: given the pieces and the forms, every occurrence is there and none is extra (in formulas, the longest form). That something is a concept or a claim cannot be proved: it is a criterion, and it is measured. Nor does it say anything about the meaning of the sentences.

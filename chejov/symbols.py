@@ -1,4 +1,4 @@
-"""Lee las fórmulas: las parte en piezas y separa los símbolos, que hay que decidir, de los operadores."""
+"""Reads the formulas: splits them into pieces and separates the symbols, which have to be decided, from the operators."""
 import argparse
 import re
 import sys
@@ -6,7 +6,7 @@ from collections import Counter
 from dataclasses import dataclass
 from pathlib import Path
 
-from .reconocer import cerrar_llave, lectura
+from .recognize import cerrar_llave, lectura
 
 ADORNO = """hat widehat bar overline underline tilde widetilde vec dot ddot mathbb mathcal mathbf mathsf mathfrak
 mathit boldsymbol bm mathrm""".split()
@@ -36,7 +36,7 @@ class Pieza:
 
 
 def piezas(t: str, ini: int, fin: int) -> list[Pieza]:
-    """Todas las piezas de t[ini:fin], en orden y sin llaves ni espacios."""
+    """All the pieces of t[ini:fin], in order and without braces or spaces."""
     r, i = [], ini
     while m := PIEZA.search(t, i, fin):
         s, i = m[0], m.end()
@@ -48,7 +48,7 @@ def piezas(t: str, ini: int, fin: int) -> list[Pieza]:
         elif orden in TEXTO or orden in ADORNO:
             a = re.compile(r"\s*").match(t, i).end()
             if a >= fin:
-                raise ValueError(f"\\{orden} sin argumento en la línea {t.count(chr(10), 0, m.start()) + 1}")
+                raise ValueError(f"\\{orden} without an argument on line {t.count(chr(10), 0, m.start()) + 1}")
             if t[a] == "{":
                 b = cerrar_llave(t, a)
                 da, db = a + 1, b - 1
@@ -74,10 +74,10 @@ def piezas(t: str, ini: int, fin: int) -> list[Pieza]:
 
 
 def clave(termino: str) -> tuple[str, ...]:
-    """Piezas de un símbolo escrito por una persona entre dólares: $n_A$ -> ($n$, _, $A$)."""
+    """Pieces of a symbol written by a person between dollar signs: $n_A$ -> ($n$, _, $A$)."""
     r = piezas(termino, 1, len(termino) - 1)
     if not r or not r[0].simbolo:
-        raise ValueError(f"«{termino}» no empieza por un símbolo")
+        raise ValueError(f"«{termino}» does not start with a symbol")
     return tuple(como_clave(p) for p in r)
 
 
@@ -86,7 +86,7 @@ def como_clave(p: Pieza) -> str:
 
 
 def con_indices(t: str, p: Pieza, fin: int) -> int:
-    """Final del símbolo con sus subíndices y superíndices."""
+    """End of the symbol with its subscripts and superscripts."""
     i = p.fin
     while m := re.compile(r"\s*[_^]\s*").match(t, i, fin):
         i = m.end()
@@ -108,11 +108,11 @@ def main() -> None:
         tex = f.read_text(encoding="utf-8")
         l = lectura(tex)
         for u, v, tipo in l.zonas:
-            for p in piezas(l.limpio, u, v) if tipo == "fórmula" else ():
+            for p in piezas(l.limpio, u, v) if tipo == "formula" else ():
                 if p.simbolo:
                     usos[p.clave] += 1
                     primera.setdefault(p.clave, f"{f.parent.name}/{f.name}:{tex.count(chr(10), 0, p.ini) + 1}")
-    sys.stdout.write("simbolo\tusos\tprimera\n")
+    sys.stdout.write("symbol\tuses\tfirst\n")
     for k in sorted(usos, key=lambda k: (-usos[k], k)):
         sys.stdout.write(f"{k}\t{usos[k]}\t{primera[k]}\n")
 

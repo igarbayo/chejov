@@ -1,4 +1,4 @@
-name: probas
+name: tests
 on:
   pull_request:
   push:
@@ -6,7 +6,7 @@ on:
 permissions:
   contents: read
 jobs:
-  probas:
+  tests:
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     env:
@@ -16,17 +16,17 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Dicionarios (commit e sumas fixos)
-        run: python -m chejov.diccionario
-      - name: Lean 4.37.1 (suma fixa)
+      - name: Dictionaries (fixed commit and checksums)
+        run: python -m chejov.dictionary
+      - name: Lean 4.37.1 (fixed checksum)
         run: |
           curl -sSfL -o /tmp/lean.tar.zst https://github.com/leanprover/lean4/releases/download/v4.37.1/lean-4.37.1-linux.tar.zst
           echo "dd354d8f12414de3ca9c53290c70c38f4272bd6d6c9b659da24fd3438873bea1  /tmp/lean.tar.zst" | sha256sum -c
           tar --zstd -xf /tmp/lean.tar.zst -C /tmp
           echo "LEAN=/tmp/lean-4.37.1-linux/bin/lean" >> "$GITHUB_ENV"
-      - name: Demostracións, sen sorry nin axiomas propios
+      - name: Proofs, with no sorry and no axioms of our own
         run: |
-          "$LEAN" nucleo/Chejov.lean | tee /tmp/axiomas
-          ! grep -vE "depends on axioms: \[(propext|Quot.sound|Classical.choice|, )+\]$|does not depend on any axioms" /tmp/axiomas
-      - name: Probas
+          "$LEAN" core/Chejov.lean | tee /tmp/axioms
+          ! grep -vE "depends on axioms: \[(propext|Quot.sound|Classical.choice|, )+\]$|does not depend on any axioms" /tmp/axioms
+      - name: Tests
         run: python -m unittest discover -s tests -t .
