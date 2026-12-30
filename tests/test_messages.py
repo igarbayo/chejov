@@ -38,6 +38,7 @@ class Messages(unittest.TestCase):
         self.assertEqual(h.count("<table"), h.count("</table>"))
         self.assertEqual(h.count("<details"), h.count("</details>"))
         self.assertIn("<svg", h)
+        self.assertNotIn("<li></li>", h)
 
 
 if __name__ == "__main__":

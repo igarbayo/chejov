@@ -8,9 +8,6 @@
 [![tests](https://github.com/igarbayo/chejov/actions/workflows/tests.yml/badge.svg)](https://github.com/igarbayo/chejov/actions/workflows/tests.yml)
 [![license: AGPL-3.0](https://img.shields.io/badge/license-AGPL--3.0-blue)](LICENSE)
 
-<!-- These badges need the project to be public and registered first:
-     REUSE https://api.reuse.software/ · OpenSSF Best Practices https://www.bestpractices.dev/ · Scorecard https://scorecard.dev/ -->
-
 > If there is a gun on the wall in the first act, it has to go off in the next one.
 
 chejov checks Chekhov's rule on academic writing. It finds the concepts and the claims by itself, and points out:
