@@ -3,7 +3,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="../parts-dark.svg">
-    <img alt="The parts of chejov and how they connect: reading, words and formulas, concepts and claims, rules, certificate, and then the report, Lean and the verifier." src="../parts-light.svg" width="850">
+    <img alt="The parts of chejov and how they connect: reading, words and formulas, concepts and claims, rules, certificate, and then the report, Lean and the verifier." src="../parts-light.svg" width="640">
   </picture>
 </p>
 

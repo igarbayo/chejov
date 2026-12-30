@@ -20,7 +20,11 @@ chejov checks Chekhov's rule on academic writing. It finds the concepts and the 
 
 It works like a compiler: the same text always gives the same result, and every warning has a line and a reason. It reads English, Spanish and Galician, in LaTeX, Word, Markdown, HTML, PDF or plain text. It uses no AI unless you ask for it.
 
+https://github.com/user-attachments/assets/25a2fdf4-84b5-4c66-9a48-81179b19e048
+
 ## An example
+
+Save this as `example.md`:
 
 ```markdown
 Bagging reduces the variance of the trees.
@@ -30,7 +34,13 @@ Averaging many trees trained on different samples is called *bagging* (Breiman, 
 Bagging needs more memory than a single tree (Hastie, 2009).
 ```
 
-The first sentence uses "bagging" before explaining it, and claims something without saying where it comes from. With `--all`, chejov catches both. This is part of its output:
+The first sentence uses "bagging" before explaining it, and claims something without saying where it comes from. chejov catches both. After the [quick start](#quick-start), try it with:
+
+```
+py -3 -m chejov.review example.md --all
+```
+
+This is part of its output:
 
 ```
 error[CH01]: used before it is introduced: bagging
@@ -59,7 +69,12 @@ py -3 -m chejov.dictionary          # once: downloads the dictionaries, with fix
 py -3 -m chejov.review thesis.docx
 ```
 
-On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejov/report.html`: what fails, the path of each concept through the text, and the path from each claim to its evidence.
+On Linux, use `python3` instead of `py -3`. The report is saved in `thesis-chejov/report.html`: what fails, the path of each concept through the text, and the path from each claim to its evidence. This is part of the one for the example:
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/report-dark.png">
+  <img alt="The report says that bagging is used before it is introduced, quotes both sentences with their lines, lists a claim with nothing behind it and draws the path of the concept through the text." src="docs/report-light.png">
+</picture>
 
 ## How it works
 
