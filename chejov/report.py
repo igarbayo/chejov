@@ -203,7 +203,9 @@ def report(doc, d: dict, r: dict, note: str = "") -> str:
         o += [f"<li>{e(f.name)}, lines {f.line(a)} to {f.line(b)}: {e(m)}</li>" for a, b, m in f.skipped]
     t = sum((f.hidden for f in doc.fs), Counter())
     no = [(k, t[k]) for k in ("comments", "preamble", "bibliography", "drawing commands", "\\rinline") if t[k]]
-    o.append("<li>" + e(", ".join(f"{k} ({v})" for k, v in no)) + "</li><li>Internal names of labels, citations and files, which are not visible in the PDF</li></ul>")
+    if no:
+        o.append("<li>" + e(", ".join(f"{k} ({v})" for k, v in no)) + "</li>")
+    o.append("<li>Internal names of labels, citations and files, which are not visible in the PDF</li></ul>")
     if doc.conf.get("exception"):
         o.append("<h2>Accepted exceptions</h2><ul>" + "".join(
             f"<li>{e(x['concept'])}, rule {e(x['rule'])}: {e(x['reason'])}</li>" for x in doc.conf["exception"]) + "</ul>")
